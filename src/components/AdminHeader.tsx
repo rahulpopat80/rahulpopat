@@ -1,5 +1,5 @@
 import { FolderKanban, Inbox, LogOut } from 'lucide-react';
-import type { PageRoute } from '../data/portfolioData';
+import type { PageRoute } from '../content/portfolioData';
 
 interface AdminHeaderProps {
   currentRoute: PageRoute;

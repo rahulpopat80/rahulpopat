@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PROFILE, PROJECTS } from '../data/portfolioData.ts';
+import { PROFILE, PROJECTS } from '../content/portfolioData.ts';
 import {
   calculateEmiPreview,
   calculateFdMaturity,

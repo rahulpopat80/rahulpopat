@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { PORTRAIT_SRC, PROFILE, type PageRoute } from '../data/portfolioData';
+import { PORTRAIT_SRC, PROFILE, type PageRoute } from '../content/portfolioData';
 
 interface HomePageProps {
   onNavigate: (route: PageRoute) => void;

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
-import type { PageRoute, ProjectItem } from '../data/portfolioData';
+import type { PageRoute, ProjectItem } from '../content/portfolioData';
 import { filterProjects, formatIndianCurrency } from '../utils/portfolioLogic';
 import { ProjectArtwork } from '../components/ProjectArtwork';
 

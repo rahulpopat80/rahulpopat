@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { ProjectItem } from '../src/data/portfolioData.ts';
-import { DEFAULT_CATEGORIES, PROJECTS as DEFAULT_PROJECTS } from '../src/data/portfolioData.ts';
+import type { ProjectItem } from '../src/content/portfolioData.ts';
+import { DEFAULT_CATEGORIES, PROJECTS as DEFAULT_PROJECTS } from '../src/content/portfolioData.ts';
 import { slugifyProjectName } from '../src/utils/portfolioLogic.ts';
 
 export interface AdminCredentialRecord {

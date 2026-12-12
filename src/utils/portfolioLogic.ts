@@ -1,4 +1,4 @@
-import type { ProjectItem } from '../data/portfolioData';
+import type { ProjectItem } from '../content/portfolioData';
 
 export interface ContactFormInput {
   name: string;

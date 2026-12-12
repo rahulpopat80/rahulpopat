@@ -1,5 +1,5 @@
 import { ArrowRight } from 'lucide-react';
-import { ABOUT_FACTS, CORE_AREAS, PROFILE, type PageRoute } from '../data/portfolioData';
+import { ABOUT_FACTS, CORE_AREAS, PROFILE, type PageRoute } from '../content/portfolioData';
 
 interface AboutPageProps {
   onNavigate: (route: PageRoute) => void;

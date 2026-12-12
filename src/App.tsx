@@ -7,7 +7,7 @@ import {
   PROJECTS as DEFAULT_PROJECTS,
   type PageRoute,
   type ProjectItem,
-} from './data/portfolioData';
+} from './content/portfolioData';
 import { AboutPage } from './pages/AboutPage';
 import { AdminInquiryPage } from './pages/AdminInquiryPage';
 import { AdminLoginPage } from './pages/AdminLoginPage';
@@ -49,7 +49,9 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     fetch('/api/projects')
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) =>
+        res.ok && res.headers.get('content-type')?.includes('application/json') ? res.json() : null,
+      )
       .then((data: { projects?: ProjectItem[]; categories?: string[] } | null) => {
         if (!cancelled && data) {
           if (Array.isArray(data.projects)) {

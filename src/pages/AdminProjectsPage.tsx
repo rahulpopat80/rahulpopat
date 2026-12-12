@@ -16,7 +16,7 @@ import type {
   ProjectPricing,
   ProjectSection,
   ProjectSectionType,
-} from '../data/portfolioData';
+} from '../content/portfolioData';
 import { formatIndianCurrency, slugifyProjectName } from '../utils/portfolioLogic';
 import { AdminHeader } from '../components/AdminHeader';
 import { ProjectArtwork } from '../components/ProjectArtwork';

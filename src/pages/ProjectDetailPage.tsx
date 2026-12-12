@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check } from 'lucide-react';
-import type { PageRoute, ProjectItem, ProjectSection } from '../data/portfolioData';
+import type { PageRoute, ProjectItem, ProjectSection } from '../content/portfolioData';
 import {
   calculateEmiPreview,
   calculateFdMaturity,

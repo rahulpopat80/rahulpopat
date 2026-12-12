@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Lock } from 'lucide-react';
-import type { PageRoute } from '../data/portfolioData';
+import type { PageRoute } from '../content/portfolioData';
 
 interface AdminLoginPageProps {
   isAuthenticated: boolean;

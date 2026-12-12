@@ -1,5 +1,5 @@
 import { ArrowLeft } from 'lucide-react';
-import type { PageRoute } from '../data/portfolioData';
+import type { PageRoute } from '../content/portfolioData';
 
 interface NotFoundPageProps {
   onNavigate: (route: PageRoute) => void;

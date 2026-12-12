@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Check, Mail, RefreshCw, Trash2 } from 'lucide-react';
-import type { InquiryItem, PageRoute } from '../data/portfolioData';
+import type { InquiryItem, PageRoute } from '../content/portfolioData';
 import { AdminHeader } from '../components/AdminHeader';
 
 interface AdminInquiryPageProps {

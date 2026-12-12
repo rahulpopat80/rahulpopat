@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { ProjectItem } from '../data/portfolioData';
+import type { ProjectItem } from '../content/portfolioData';
 
 interface ProjectArtworkProps {
   project: ProjectItem;

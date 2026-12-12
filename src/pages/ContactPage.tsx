@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from 'react';
 import { ArrowUpRight, Check } from 'lucide-react';
-import { PROFILE } from '../data/portfolioData';
+import { PROFILE } from '../content/portfolioData';
 import {
   type ContactFormErrors,
   type ContactFormInput,

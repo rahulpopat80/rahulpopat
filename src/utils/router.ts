@@ -1,4 +1,4 @@
-import type { PageRoute, StaticPageRoute } from '../data/portfolioData';
+import type { PageRoute, StaticPageRoute } from '../content/portfolioData';
 
 const KNOWN_STATIC_ROUTES: readonly StaticPageRoute[] = [
   '/',

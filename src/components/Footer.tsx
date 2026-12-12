@@ -1,4 +1,4 @@
-import { PROFILE, type PageRoute } from '../data/portfolioData';
+import { PROFILE, type PageRoute } from '../content/portfolioData';
 
 interface FooterProps {
   onNavigate: (route: PageRoute) => void;

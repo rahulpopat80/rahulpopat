@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { PROFILE, type PageRoute } from '../data/portfolioData';
+import { PROFILE, type PageRoute } from '../content/portfolioData';
 
 interface NavbarProps {
   currentRoute: PageRoute;

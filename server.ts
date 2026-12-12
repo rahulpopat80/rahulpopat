@@ -26,7 +26,7 @@ import type {
   ProjectSection,
   ProjectSectionType,
   ProjectSpecRow,
-} from './src/data/portfolioData.ts';
+} from './src/content/portfolioData.ts';
 import { slugifyProjectName } from './src/utils/portfolioLogic.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
