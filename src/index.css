@@ -37,29 +37,10 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Feathers only the open dark-background margins so the full portrait remains uncut and part of the page canvas */
-.portrait-blend-mask {
-  -webkit-mask-image:
-    linear-gradient(to right, transparent 0%, #000000 18%),
-    linear-gradient(to bottom, transparent 0%, #000000 10%, #000000 84%, transparent 100%);
-  -webkit-mask-composite: source-in;
-  mask-image:
-    linear-gradient(to right, transparent 0%, #000000 18%),
-    linear-gradient(to bottom, transparent 0%, #000000 10%, #000000 84%, transparent 100%);
-  mask-composite: intersect;
-}
-
-@media (min-width: 1024px) {
-  .portrait-blend-mask {
-    -webkit-mask-image:
-      linear-gradient(to right, transparent 0%, #000000 22%),
-      linear-gradient(to bottom, transparent 0%, #000000 10%);
-    -webkit-mask-composite: source-in;
-    mask-image:
-      linear-gradient(to right, transparent 0%, #000000 22%),
-      linear-gradient(to bottom, transparent 0%, #000000 10%);
-    mask-composite: intersect;
-  }
+/* Mobile-only gentle bottom fade on the shirt hem; desktop sits flush with the hero bottom edge */
+.portrait-bottom-fade {
+  -webkit-mask-image: linear-gradient(to bottom, #000000 84%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000000 84%, transparent 100%);
 }
 
 /* Smooth opacity-only colour transition — zero zoom or movement */

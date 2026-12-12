@@ -14,8 +14,8 @@ export function HomePage({ onNavigate }: HomePageProps) {
       aria-label="Introduction"
       className="relative flex flex-1 items-center bg-[#0B0B0C] overflow-hidden"
     >
-      {/* Desktop flush-right full-bleed portrait: natural uncropped aspect ratio, zero border/box, part of the page canvas */}
-      <div className="hidden lg:block pointer-events-none absolute inset-y-0 right-0 flex items-end justify-end z-0">
+      {/* Desktop flush-right portrait: blends directly onto #0B0B0C via mix-blend-lighten (no stacking-context z-index barrier) */}
+      <div className="hidden lg:flex pointer-events-none absolute inset-y-0 right-0 items-end justify-end">
         <button
           type="button"
           onClick={() => setShowColor((prev) => !prev)}
@@ -25,24 +25,22 @@ export function HomePage({ onNavigate }: HomePageProps) {
           data-color-mode={showColor ? 'color' : 'bw'}
           className="pointer-events-auto relative block h-full w-auto cursor-pointer appearance-none border-0 bg-transparent p-0 shadow-none outline-none focus:outline-none focus-visible:outline-none select-none mix-blend-lighten"
         >
-          <div className="portrait-blend-mask relative h-full flex items-end">
-            {/* Base monochrome layer (100% natural uncut proportions, zero zoom) */}
+          <div className="relative h-full flex items-end">
             <img
               src={PORTRAIT_SRC}
               alt="Side profile portrait of Rahul Popat"
               referrerPolicy="no-referrer"
               draggable={false}
-              className="block h-[94%] max-h-[820px] w-auto object-contain object-right-bottom grayscale contrast-[1.06] brightness-[0.98]"
+              className="block h-[94%] max-h-[820px] w-auto object-contain object-right-bottom grayscale"
             />
 
-            {/* Smooth opacity-only natural colour dissolve layer (stationary, zero zoom) */}
             <img
               src={PORTRAIT_SRC}
               alt=""
               aria-hidden="true"
               referrerPolicy="no-referrer"
               draggable={false}
-              className={`portrait-color-transition pointer-events-none absolute bottom-0 right-0 block h-[94%] max-h-[820px] w-auto object-contain object-right-bottom contrast-[1.02] ${
+              className={`portrait-color-transition pointer-events-none absolute bottom-0 right-0 block h-[94%] max-h-[820px] w-auto object-contain object-right-bottom ${
                 showColor ? 'opacity-100' : 'opacity-0'
               }`}
             />
@@ -50,10 +48,11 @@ export function HomePage({ onNavigate }: HomePageProps) {
         </button>
       </div>
 
-      <div className="pointer-events-none relative z-10 mx-auto w-full max-w-[1200px] px-6 lg:px-8 pt-2 pb-8 sm:py-10 lg:py-0">
+      {/* No z-index on outer container so mobile portrait mix-blend-lighten blends directly against section bg-[#0B0B0C] */}
+      <div className="pointer-events-none relative mx-auto w-full max-w-[1200px] px-6 lg:px-8 pt-2 pb-8 sm:py-10 lg:py-0">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-8 items-center">
-          {/* Mobile flush-right natural portrait: emerges seamlessly from the right screen edge with nothing cut */}
-          <div className="pointer-events-auto lg:hidden flex justify-end -mr-6 sm:-mr-6">
+          {/* Mobile flush-right portrait: zero black bg box, zero border, nothing cut */}
+          <div className="pointer-events-auto lg:hidden flex justify-end -mr-6">
             <button
               type="button"
               onClick={() => setShowColor((prev) => !prev)}
@@ -61,15 +60,15 @@ export function HomePage({ onNavigate }: HomePageProps) {
               aria-label="Toggle portrait colour"
               data-testid="portrait-toggle-mobile"
               data-color-mode={showColor ? 'color' : 'bw'}
-              className="relative block w-[74%] max-w-[320px] cursor-pointer appearance-none border-0 bg-transparent p-0 shadow-none outline-none focus:outline-none focus-visible:outline-none select-none mix-blend-lighten"
+              className="relative block w-[76%] max-w-[330px] cursor-pointer appearance-none border-0 bg-transparent p-0 shadow-none outline-none focus:outline-none focus-visible:outline-none select-none mix-blend-lighten"
             >
-              <div className="portrait-blend-mask relative w-full">
+              <div className="portrait-bottom-fade relative w-full">
                 <img
                   src={PORTRAIT_SRC}
                   alt="Side profile portrait of Rahul Popat"
                   referrerPolicy="no-referrer"
                   draggable={false}
-                  className="block w-full h-auto grayscale contrast-[1.06] brightness-[0.98]"
+                  className="block w-full h-auto grayscale"
                 />
                 <img
                   src={PORTRAIT_SRC}
@@ -77,7 +76,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
                   aria-hidden="true"
                   referrerPolicy="no-referrer"
                   draggable={false}
-                  className={`portrait-color-transition pointer-events-none absolute inset-0 block w-full h-auto contrast-[1.02] ${
+                  className={`portrait-color-transition pointer-events-none absolute inset-0 block w-full h-auto ${
                     showColor ? 'opacity-100' : 'opacity-0'
                   }`}
                 />
@@ -85,8 +84,8 @@ export function HomePage({ onNavigate }: HomePageProps) {
             </button>
           </div>
 
-          {/* Text column: Classic Cormorant Garamond display name */}
-          <div className="pointer-events-auto lg:col-span-7 text-left">
+          {/* Text column: isolated z-10 only on text column so it sits crisply above desktop portrait */}
+          <div className="pointer-events-auto relative z-10 lg:col-span-7 text-left">
             <h1 className="font-[family-name:var(--font-display)] text-[3.1rem] sm:text-6xl lg:text-[5rem] font-medium tracking-[-0.015em] leading-[1.02] text-white">
               {PROFILE.shortName}
             </h1>
