@@ -1,0 +1,144 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { PROFILE, PROJECTS } from '../data/portfolioData.ts';
+import {
+  calculateEmiPreview,
+  calculateFdMaturity,
+  filterProjects,
+  formatIndianCurrency,
+  hasValidationErrors,
+  slugifyProjectName,
+  validateContactForm,
+} from './portfolioLogic.ts';
+import {
+  getPageTitle,
+  getProjectSlugFromRoute,
+  isAdminProtectedRoute,
+  normalizeRoute,
+} from './router.ts';
+import {
+  createSession,
+  extractBearerToken,
+  hashPassword,
+  revokeSession,
+  validateSessionToken,
+  verifyAdminCredentials,
+  verifyPasswordHash,
+} from '../../server/auth.ts';
+import { isSafeUrl, resolveSafeUploadPath } from '../../server/store.ts';
+
+test('profile reflects full bank name, 3rd Rank in BBA in Gujarat, and Rajyapal Shri Acharya Devvrat', () => {
+  assert.equal(PROFILE.bankShort, 'JCOM Bank');
+  assert.equal(PROFILE.bankFull, 'The Junagadh Commercial Co-Operative Bank Limited');
+  assert.match(PROFILE.rankHonor, /3rd Rank/i);
+  assert.match(PROFILE.awardPresenter, /Acharya Devvrat/i);
+  assert.equal(PROFILE.dob, '22/07/1980');
+  assert.equal(PROFILE.shortName, 'Rahul Popat');
+  assert.equal(PROFILE.fullName, 'Rahul Jashavantrai Popat');
+});
+
+test('normalizeRoute maps static, admin, and dynamic /project/{slug} routes cleanly', () => {
+  assert.equal(normalizeRoute('/'), '/');
+  assert.equal(normalizeRoute('/about'), '/about');
+  assert.equal(normalizeRoute('/projects/'), '/projects');
+  assert.equal(normalizeRoute('/project/rahul-popat-finance/'), '/project/rahul-popat-finance');
+  assert.equal(getProjectSlugFromRoute('/project/rahul-popat-finance'), 'rahul-popat-finance');
+  assert.equal(normalizeRoute('/project/bad slug!'), '/404');
+  assert.equal(normalizeRoute('/contact'), '/contact');
+  assert.equal(normalizeRoute('/login/admin/'), '/login/admin');
+  assert.equal(normalizeRoute('/admin'), '/admin');
+  assert.equal(normalizeRoute('/admin/inquiry/'), '/admin/inquiry');
+  assert.equal(normalizeRoute('/admin/projects'), '/admin/projects');
+  assert.equal(normalizeRoute('/unknown'), '/404');
+
+  assert.equal(isAdminProtectedRoute('/admin'), true);
+  assert.equal(isAdminProtectedRoute('/admin/inquiry'), true);
+  assert.equal(isAdminProtectedRoute('/admin/projects'), true);
+  assert.equal(isAdminProtectedRoute('/project/rahul-popat-finance'), false);
+
+  assert.match(getPageTitle('/admin/inquiry', false), /404/);
+  assert.match(getPageTitle('/admin/inquiry', true), /Inquiries/);
+  assert.match(getPageTitle('/project/rahul-popat-finance', false, 'Rahul Popat Finance'), /Rahul Popat Finance/);
+});
+
+test('slugifyProjectName generates clean URL slugs', () => {
+  assert.equal(slugifyProjectName('GST Advisory & Tax Pack!'), 'gst-advisory-tax-pack');
+  assert.equal(slugifyProjectName('  Rahul Popat Finance  '), 'rahul-popat-finance');
+});
+
+test('filterProjects filters by default and custom categories cleanly', () => {
+  const all = filterProjects(PROJECTS, 'All');
+  assert.equal(all.length, PROJECTS.length);
+
+  const finance = filterProjects(PROJECTS, 'Finance');
+  assert.ok(finance.length >= 1);
+  assert.ok(finance.every((p) => p.category === 'Finance'));
+  assert.ok(finance.some((p) => p.liveUrl === 'https://finance.rahulpopat.in'));
+
+  const excel = filterProjects(PROJECTS, 'Excel & Office');
+  assert.ok(excel.length >= 1);
+  assert.ok(excel.every((p) => p.category === 'Excel & Office'));
+});
+
+test('validateContactForm enforces all required fields strictly', () => {
+  const invalid = validateContactForm({
+    name: '',
+    email: 'not-an-email',
+    subject: 'A',
+    message: 'Short',
+  });
+  assert.equal(hasValidationErrors(invalid), true);
+
+  const valid = validateContactForm({
+    name: 'Mahesh Shah',
+    email: 'mahesh@example.com',
+    subject: 'Banking inquiry',
+    message: 'Hello Rahul sir, I would like to connect regarding finance.',
+  });
+  assert.equal(hasValidationErrors(valid), false);
+});
+
+test('calculateEmiPreview, calculateFdMaturity, and formatIndianCurrency compute accurate INR figures', () => {
+  const emi = calculateEmiPreview(1000000, 9, 60);
+  assert.equal(emi.monthlyEmi, 20758);
+  assert.equal(formatIndianCurrency(1000000), '₹10,00,000');
+
+  const fd = calculateFdMaturity(500000, 7.25, 3, 4);
+  assert.equal(fd.maturityAmount, 620273);
+  assert.equal(fd.totalInterest, 120273);
+  assert.equal(fd.effectiveYieldPercent, 7.45);
+});
+
+test('server auth hashes passwords with scrypt, verifies credentials, and manages Bearer sessions', () => {
+  const { salt, passwordHash } = hashPassword('sample-pass-987');
+  assert.equal(verifyPasswordHash('sample-pass-987', salt, passwordHash), true);
+  assert.equal(verifyPasswordHash('wrong-pass', salt, passwordHash), false);
+
+  const stored = {
+    username: 'OWNER',
+    salt,
+    passwordHash,
+    createdAt: new Date().toISOString(),
+  };
+  assert.equal(verifyAdminCredentials('OWNER', 'sample-pass-987', stored), true);
+  assert.equal(verifyAdminCredentials('OWNER', 'wrong-pass', stored), false);
+  assert.equal(verifyAdminCredentials('OTHER', 'sample-pass-987', stored), false);
+
+  const token = createSession('OWNER');
+  assert.equal(extractBearerToken(`Bearer ${token}`), token);
+  assert.equal(validateSessionToken(token)?.username, 'OWNER');
+  revokeSession(token);
+  assert.equal(validateSessionToken(token), null);
+});
+
+test('server store URL validator and upload path resolver block unsafe schemes and traversal', () => {
+  assert.equal(isSafeUrl('https://finance.rahulpopat.in'), true);
+  assert.equal(isSafeUrl('/uploads/abc123.png'), true);
+  assert.equal(isSafeUrl('javascript:alert(1)'), false);
+  assert.equal(isSafeUrl('data:text/html,<script>alert(1)</script>'), false);
+  assert.equal(isSafeUrl('/uploads/../secret.png'), false);
+
+  assert.equal(resolveSafeUploadPath('../store.json'), null);
+  assert.equal(resolveSafeUploadPath('malicious.svg'), null);
+  assert.ok(resolveSafeUploadPath('123e4567-e89b-12d3-a456-426614174000.png'));
+});
