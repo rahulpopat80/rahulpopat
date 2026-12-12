@@ -2,13 +2,16 @@ import { useCallback, useEffect, useState } from 'react';
 import { Check, Mail, RefreshCw, Trash2 } from 'lucide-react';
 import type { InquiryItem, PageRoute } from '../content/portfolioData';
 import { AdminHeader } from '../components/AdminHeader';
+import {
+  deleteInquiryDoc,
+  fetchAdminInquiries,
+  updateInquiryReadStatus,
+} from '../services/portfolioFirestore';
 
 interface AdminInquiryPageProps {
-  token: string;
   username: string;
   onNavigate: (route: PageRoute) => void;
   onSignOut: () => void;
-  onUnauthorized: () => void;
 }
 
 type InquiryFilter = 'all' | 'unread' | 'read';
@@ -28,11 +31,9 @@ function formatTimestamp(iso: string): string {
 }
 
 export function AdminInquiryPage({
-  token,
   username,
   onNavigate,
   onSignOut,
-  onUnauthorized,
 }: AdminInquiryPageProps) {
   const [inquiries, setInquiries] = useState<InquiryItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -44,67 +45,37 @@ export function AdminInquiryPage({
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch('/api/admin/inquiries', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (response.status === 401) {
-        onUnauthorized();
-        return;
-      }
-      if (!response.ok) {
-        throw new Error('Failed to load inquiries.');
-      }
-      const data = (await response.json()) as { inquiries: InquiryItem[] };
-      setInquiries(data.inquiries || []);
+      const items = await fetchAdminInquiries();
+      setInquiries(items);
     } catch {
-      setError('Could not fetch inquiries.');
+      setError('Could not fetch inquiries from database.');
     } finally {
       setLoading(false);
     }
-  }, [token, onUnauthorized]);
+  }, []);
 
   useEffect(() => {
     loadInquiries();
   }, [loadInquiries]);
 
   const toggleRead = async (item: InquiryItem) => {
+    setError(null);
     try {
-      const response = await fetch(`/api/admin/inquiries/${encodeURIComponent(item.id)}`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ read: !item.read }),
-      });
-      if (response.status === 401) {
-        onUnauthorized();
-        return;
-      }
-      if (response.ok) {
-        setInquiries((prev) =>
-          prev.map((row) => (row.id === item.id ? { ...row, read: !item.read } : row)),
-        );
-      }
+      await updateInquiryReadStatus(item.id, !item.read);
+      setInquiries((prev) =>
+        prev.map((row) => (row.id === item.id ? { ...row, read: !item.read } : row)),
+      );
     } catch {
       setError('Could not update inquiry status.');
     }
   };
 
   const deleteInquiry = async (id: string) => {
+    setError(null);
     try {
-      const response = await fetch(`/api/admin/inquiries/${encodeURIComponent(id)}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (response.status === 401) {
-        onUnauthorized();
-        return;
-      }
-      if (response.ok) {
-        setInquiries((prev) => prev.filter((row) => row.id !== id));
-        setConfirmDeleteId(null);
-      }
+      await deleteInquiryDoc(id);
+      setInquiries((prev) => prev.filter((row) => row.id !== id));
+      setConfirmDeleteId(null);
     } catch {
       setError('Could not delete inquiry.');
     }

@@ -1,0 +1,282 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Reusable Hardened Primitives
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'rahuljcombank@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isNonEmptyString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalSafeWebUrl(data, key, maxLen) {
+      return !(key in data) || (
+        data[key] is string
+        && data[key].size() <= maxLen
+        && (data[key] == '' || data[key].matches('^https?://.*'))
+      );
+    }
+
+    function isOptionalSafeAssetUrl(data, key, maxLen) {
+      return !(key in data) || (
+        data[key] is string
+        && data[key].size() <= maxLen
+        && (data[key] == '' || data[key].matches('^(https?://|/).*'))
+      );
+    }
+
+    function isValidEmail(val) {
+      return val is string
+        && val.size() >= 5
+        && val.size() <= 160
+        && val.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isBoundedStringList(val, maxItems, maxItemLen) {
+      return val is list
+        && val.size() <= maxItems
+        && (val.size() == 0 || (val[0] is string && val[0].size() <= maxItemLen));
+    }
+
+    function isValidPricing(pricing) {
+      return pricing is map
+        && pricing.keys().hasAll(['enabled', 'mode'])
+        && pricing.keys().hasOnly(['enabled', 'mode', 'amount', 'label', 'options'])
+        && pricing.enabled is bool
+        && pricing.mode in ['single', 'selection']
+        && (!('amount' in pricing) || (pricing.amount is number && pricing.amount >= 0 && pricing.amount <= 100000000))
+        && (!('label' in pricing) || (pricing.label is string && pricing.label.size() <= 80))
+        && (!('options' in pricing) || (
+          pricing.options is list
+          && pricing.options.size() <= 10
+          && (pricing.options.size() == 0 || (pricing.options[0] is map && pricing.options[0].keys().hasAll(['id', 'name', 'price'])))
+        ));
+    }
+
+    function isValidSections(sections) {
+      return sections is list
+        && sections.size() <= 20
+        && (sections.size() == 0 || (
+          sections[0] is map
+          && sections[0].keys().hasAll(['id', 'type', 'title'])
+          && sections[0].type in ['description', 'highlights', 'specs', 'emi-calculator', 'fd-calculator', 'cta']
+        ));
+    }
+
+    // -------------------------------------------------------------------------
+    // Validation Blueprints (Anti-Update-Gap)
+    // -------------------------------------------------------------------------
+    function isValidProject(data) {
+      return data.keys().hasAll([
+          'id', 'slug', 'number', 'title', 'category', 'year',
+          'summary', 'details', 'deliverables', 'tools',
+          'imageAlt', 'visualScheme', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'slug', 'number', 'title', 'category', 'year',
+          'summary', 'details', 'deliverables', 'tools',
+          'liveUrl', 'domainLabel', 'imageUrl', 'imageAlt',
+          'visualScheme', 'supportsCalculatorPreview',
+          'pricing', 'sections', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isNonEmptyString(data.slug, 1, 120)
+        && data.slug.matches('^[a-z0-9]+(?:-[a-z0-9]+)*$')
+        && isNonEmptyString(data.number, 1, 10)
+        && isNonEmptyString(data.title, 2, 120)
+        && isNonEmptyString(data.category, 2, 50)
+        && isNonEmptyString(data.year, 4, 12)
+        && isNonEmptyString(data.summary, 6, 300)
+        && isNonEmptyString(data.details, 1, 4000)
+        && isBoundedStringList(data.deliverables, 15, 240)
+        && isBoundedStringList(data.tools, 15, 60)
+        && isOptionalSafeWebUrl(data, 'liveUrl', 300)
+        && isOptionalString(data, 'domainLabel', 120)
+        && isOptionalSafeAssetUrl(data, 'imageUrl', 500)
+        && isNonEmptyString(data.imageAlt, 1, 200)
+        && data.visualScheme in ['photo', 'ledger-schematic', 'deposit-ladder', 'office-curriculum']
+        && (!('supportsCalculatorPreview' in data) || data.supportsCalculatorPreview is bool)
+        && (!('pricing' in data) || isValidPricing(data.pricing))
+        && (!('sections' in data) || isValidSections(data.sections))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInquiryCore(data) {
+      return data.keys().hasAll(['name', 'email', 'subject', 'message', 'read', 'createdAt'])
+        && data.keys().hasOnly(['name', 'email', 'subject', 'message', 'read', 'createdAt'])
+        && isNonEmptyString(data.name, 2, 100)
+        && isValidEmail(data.email)
+        && isNonEmptyString(data.subject, 2, 160)
+        && isNonEmptyString(data.message, 5, 2000)
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidInquiryCreate(data) {
+      return isValidInquiryCore(data)
+        && data.read == false
+        && data.createdAt == request.time;
+    }
+
+    function isValidPortfolioSettings(data) {
+      return data.keys().hasAll(['categories', 'seededDefaults', 'updatedAt'])
+        && data.keys().hasOnly(['categories', 'seededDefaults', 'updatedAt'])
+        && data.categories is list
+        && data.categories.size() >= 1
+        && data.categories.size() <= 25
+        && data.categories[0] is string
+        && data.categories[0].size() >= 2
+        && data.categories[0].size() <= 50
+        && data.seededDefaults is bool
+        && data.updatedAt == request.time;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'role', 'createdAt'])
+        && data.keys().hasOnly(['email', 'role', 'createdAt'])
+        && isValidEmail(data.email)
+        && data.role == 'admin'
+        && data.createdAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection: /projects/{projectId}
+    // -------------------------------------------------------------------------
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId);
+      allow list: if true;
+
+      allow create: if isVerifiedUser()
+        && isValidId(projectId)
+        && isValidProject(incoming())
+        && incoming().id == projectId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isVerifiedUser()
+        && isValidId(projectId)
+        && isValidProject(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'slug', 'number', 'title', 'category', 'year',
+          'summary', 'details', 'deliverables', 'tools',
+          'liveUrl', 'domainLabel', 'imageUrl', 'imageAlt',
+          'visualScheme', 'supportsCalculatorPreview',
+          'pricing', 'sections', 'updatedAt'
+        ])
+        && isAdmin();
+
+      allow delete: if isVerifiedUser() && isValidId(projectId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection: /inquiries/{inquiryId} (PII Isolated - Admin-Only Reads)
+    // -------------------------------------------------------------------------
+    match /inquiries/{inquiryId} {
+      allow get: if isVerifiedUser() && isValidId(inquiryId) && isAdmin();
+      allow list: if isAdmin();
+
+      // Public contact form submission with strict validation & size caps
+      allow create: if isValidId(inquiryId) && isValidInquiryCreate(incoming());
+
+      allow update: if isVerifiedUser()
+        && isValidId(inquiryId)
+        && isValidInquiryCore(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read'])
+        && isAdmin();
+
+      allow delete: if isVerifiedUser() && isValidId(inquiryId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection: /settings/{settingId}
+    // -------------------------------------------------------------------------
+    match /settings/{settingId} {
+      allow get: if settingId == 'portfolio';
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && settingId == 'portfolio'
+        && isValidPortfolioSettings(incoming())
+        && isAdmin();
+
+      allow update: if isVerifiedUser()
+        && settingId == 'portfolio'
+        && isValidPortfolioSettings(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'categories', 'seededDefaults', 'updatedAt'
+        ])
+        && isAdmin();
+
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection: /admins/{userId}
+    // -------------------------------------------------------------------------
+    match /admins/{userId} {
+      allow get: if isVerifiedUser()
+        && isValidId(userId)
+        && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidAdminUser(incoming())
+        && incoming().createdAt == request.time
+        && isAdmin();
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidAdminUser(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'role'])
+        && isAdmin();
+
+      allow delete: if isVerifiedUser() && isValidId(userId) && isAdmin();
+    }
+  }
+}

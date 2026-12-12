@@ -7,6 +7,7 @@ import {
   hasValidationErrors,
   validateContactForm,
 } from '../utils/portfolioLogic';
+import { submitContactInquiry } from '../services/portfolioFirestore';
 
 const INITIAL_FORM: ContactFormInput = {
   name: '',
@@ -34,20 +35,11 @@ export function ContactPage() {
     setErrors({});
     setSubmitting(true);
     try {
-      const response = await fetch('/api/inquiries', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
-      });
-      const data = (await response.json()) as { error?: string };
-      if (!response.ok) {
-        setSubmitError(data.error || 'Could not send message. Please try again.');
-        return;
-      }
+      await submitContactInquiry(form);
       setSubmitted({ ...form });
       setForm(INITIAL_FORM);
     } catch {
-      setSubmitError('Unable to reach server. Please try again.');
+      setSubmitError('Could not send message. Please check your connection and try again.');
     } finally {
       setSubmitting(false);
     }

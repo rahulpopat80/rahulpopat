@@ -1,0 +1,241 @@
+{
+  "entities": {
+    "Project": {
+      "title": "Project",
+      "description": "A portfolio project displayed on rahulpopat.in and managed by the admin.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Stable document identifier for the project."
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+          "description": "URL slug used at /project/{slug}."
+        },
+        "number": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 10,
+          "description": "Display sequence number such as 01, 02."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Project title."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 50,
+          "description": "Category label such as Finance, Banking, or Excel & Office."
+        },
+        "year": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 12,
+          "description": "Year label."
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 300,
+          "description": "Concise card and header summary."
+        },
+        "details": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "description": "Detailed project description."
+        },
+        "deliverables": {
+          "type": "array",
+          "description": "Bounded list (max 15) of deliverable bullet strings."
+        },
+        "tools": {
+          "type": "array",
+          "description": "Bounded list (max 15) of tool tag strings."
+        },
+        "liveUrl": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional external HTTPS URL."
+        },
+        "domainLabel": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Optional display label for the external URL."
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional cover image HTTPS or relative asset URL."
+        },
+        "imageAlt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Accessible alt text for the cover artwork."
+        },
+        "visualScheme": {
+          "type": "string",
+          "enum": ["photo", "ledger-schematic", "deposit-ladder", "office-curriculum"],
+          "description": "Artwork rendering style."
+        },
+        "supportsCalculatorPreview": {
+          "type": "boolean",
+          "description": "Whether the project includes an interactive calculator preview."
+        },
+        "pricing": {
+          "type": "object",
+          "description": "Optional single or multi-option pricing configuration."
+        },
+        "sections": {
+          "type": "array",
+          "description": "Optional bounded list (max 20) of modular project page sections."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "slug",
+        "number",
+        "title",
+        "category",
+        "year",
+        "summary",
+        "details",
+        "deliverables",
+        "tools",
+        "imageAlt",
+        "visualScheme",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Inquiry": {
+      "title": "Inquiry",
+      "description": "A private contact message submitted from the portfolio Contact page.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Sender full name (PII)."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$",
+          "description": "Sender email address (PII)."
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160,
+          "description": "Inquiry subject line."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 2000,
+          "description": "Inquiry message body."
+        },
+        "read": {
+          "type": "boolean",
+          "description": "Admin read status; always false on creation."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server submission timestamp (immutable)."
+        }
+      },
+      "required": ["name", "email", "subject", "message", "read", "createdAt"]
+    },
+    "PortfolioSettings": {
+      "title": "PortfolioSettings",
+      "description": "Portfolio configuration including custom project categories.",
+      "type": "object",
+      "properties": {
+        "categories": {
+          "type": "array",
+          "description": "Bounded list (1-25) of project category names."
+        },
+        "seededDefaults": {
+          "type": "boolean",
+          "description": "Whether starter projects have been synced into Firestore."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["categories", "seededDefaults", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Explicit administrator record granting access to Inquiries and Projects.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$",
+          "description": "Administrator Google email."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Role value locked to admin."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp (immutable)."
+        }
+      },
+      "required": ["email", "role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Publicly readable portfolio projects; admin-only create, update, and delete."
+    },
+    "/inquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/Inquiry" },
+      "description": "Contact form inquiries; publicly creatable with strict schema validation, admin-only read, list, update (read flag only), and delete."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/PortfolioSettings" },
+      "description": "Publicly readable single document (/settings/portfolio) storing custom categories; admin-only write."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Administrator allowlist documents; strictly admin-managed to prevent self-assigned privileges."
+    }
+  }
+}

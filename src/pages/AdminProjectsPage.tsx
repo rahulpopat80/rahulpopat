@@ -20,16 +20,32 @@ import type {
 import { formatIndianCurrency, slugifyProjectName } from '../utils/portfolioLogic';
 import { AdminHeader } from '../components/AdminHeader';
 import { ProjectArtwork } from '../components/ProjectArtwork';
+import {
+  deleteProjectFromFirestore,
+  savePortfolioCategories,
+  saveProjectToFirestore,
+  syncStarterProjectsToFirestore,
+  uploadProjectCoverImage,
+  type PublicPortfolioData,
+} from '../services/portfolioFirestore';
+
+const COVER_IMAGE_PRESETS = [
+  { label: 'Finance Desk', url: '/src/assets/images/project_finance_portal_1797080520981.jpg' },
+  { label: 'Commercial Bank', url: '/src/assets/images/project_banking_credit_1797080522988.jpg' },
+  { label: 'Excel Analytics', url: '/src/assets/images/project_excel_analytics_1797080522682.jpg' },
+  { label: 'Audit Reports', url: '/src/assets/images/project_office_suite_1797080525244.jpg' },
+] as const;
 
 interface AdminProjectsPageProps {
-  token: string;
   username: string;
   projects: ProjectItem[];
   categories: string[];
-  onProjectsChange: (nextProjects: ProjectItem[], nextCategories?: string[]) => void;
+  syncedProjectIds: string[];
+  seededDefaults: boolean;
+  onPortfolioSynced: (data: PublicPortfolioData) => void;
+  onCategoriesUpdated: (nextCategories: string[]) => void;
   onNavigate: (route: PageRoute) => void;
   onSignOut: () => void;
-  onUnauthorized: () => void;
 }
 
 interface ProjectFormState {
@@ -204,20 +220,22 @@ const SECTION_TYPE_LABELS: { type: ProjectSectionType; label: string }[] = [
 ];
 
 export function AdminProjectsPage({
-  token,
   username,
   projects,
   categories,
-  onProjectsChange,
+  syncedProjectIds,
+  seededDefaults,
+  onPortfolioSynced,
+  onCategoriesUpdated,
   onNavigate,
   onSignOut,
-  onUnauthorized,
 }: AdminProjectsPageProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState<ProjectFormState>(() => createEmptyForm(categories[0] || 'Finance'));
   const [newCategoryName, setNewCategoryName] = useState('');
   const [addingCategory, setAddingCategory] = useState(false);
+  const [syncingStarters, setSyncingStarters] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -249,41 +267,41 @@ export function AdminProjectsPage({
     setError(null);
   };
 
+  const handleSyncStarters = async () => {
+    setError(null);
+    setFeedback(null);
+    setSyncingStarters(true);
+    try {
+      const synced = await syncStarterProjectsToFirestore(categories);
+      onPortfolioSynced(synced);
+      setFeedback('Starter projects synced to Firebase Firestore.');
+    } catch {
+      setError('Could not sync starter projects to Firebase.');
+    } finally {
+      setSyncingStarters(false);
+    }
+  };
+
   const handleAddCategory = async () => {
     const clean = newCategoryName.trim();
     if (clean.length < 2) {
       setError('Enter a category name of at least 2 characters.');
       return;
     }
+    if (categories.some((c) => c.toLowerCase() === clean.toLowerCase())) {
+      setError(`Category "${clean}" already exists.`);
+      return;
+    }
     setError(null);
     setAddingCategory(true);
     try {
-      const response = await fetch('/api/admin/categories', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ name: clean }),
-      });
-      if (response.status === 401) {
-        onUnauthorized();
-        return;
-      }
-      const data = (await response.json().catch(() => ({}))) as {
-        categories?: string[];
-        error?: string;
-      };
-      if (!response.ok || !data.categories) {
-        setError(data.error || 'Could not add category.');
-        return;
-      }
-      onProjectsChange(projects, data.categories);
+      const updated = await savePortfolioCategories([...categories, clean], seededDefaults);
+      onCategoriesUpdated(updated);
       setForm((prev) => ({ ...prev, category: clean }));
       setNewCategoryName('');
       setFeedback(`Category "${clean}" added.`);
     } catch {
-      setError('Connection error while adding category.');
+      setError('Could not save category to Firebase.');
     } finally {
       setAddingCategory(false);
     }
@@ -292,33 +310,19 @@ export function AdminProjectsPage({
   const handleDeleteCategory = async (categoryName: string) => {
     setError(null);
     try {
-      const response = await fetch(`/api/admin/categories/${encodeURIComponent(categoryName)}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (response.status === 401) {
-        onUnauthorized();
-        return;
-      }
-      const data = (await response.json().catch(() => ({}))) as {
-        categories?: string[];
-        error?: string;
-      };
-      if (!response.ok || !data.categories) {
-        setError(data.error || 'Could not remove category.');
-        return;
-      }
-      onProjectsChange(projects, data.categories);
-      if (form.category === categoryName && data.categories.length > 0) {
-        setForm((prev) => ({ ...prev, category: data.categories![0] }));
+      const remaining = categories.filter((c) => c.toLowerCase() !== categoryName.toLowerCase());
+      const updated = await savePortfolioCategories(remaining, seededDefaults);
+      onCategoriesUpdated(updated);
+      if (form.category === categoryName && updated.length > 0) {
+        setForm((prev) => ({ ...prev, category: updated[0] }));
       }
       setFeedback(`Category "${categoryName}" removed.`);
     } catch {
-      setError('Connection error while removing category.');
+      setError('Could not remove category.');
     }
   };
 
-  const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setError(null);
@@ -333,48 +337,20 @@ export function AdminProjectsPage({
     }
 
     setUploadingImage(true);
-    const reader = new FileReader();
-    reader.onload = async () => {
-      try {
-        const dataUrl = typeof reader.result === 'string' ? reader.result : '';
-        const response = await fetch('/api/admin/upload', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ dataUrl }),
-        });
-
-        if (response.status === 401) {
-          onUnauthorized();
-          return;
-        }
-
-        const data = (await response.json().catch(() => ({}))) as {
-          imageUrl?: string;
-          error?: string;
-        };
-
-        if (!response.ok || !data.imageUrl) {
-          setError(data.error || 'Image upload failed.');
-        } else {
-          setForm((prev) => ({ ...prev, imageUrl: data.imageUrl! }));
-        }
-      } catch {
-        setError('Could not upload image.');
-      } finally {
-        setUploadingImage(false);
-        if (fileInputRef.current) {
-          fileInputRef.current.value = '';
-        }
-      }
-    };
-    reader.onerror = () => {
-      setError('Unable to read image file.');
+    try {
+      const url = await uploadProjectCoverImage(file);
+      setForm((prev) => ({ ...prev, imageUrl: url }));
+      setFeedback('Cover image uploaded.');
+    } catch {
+      setError(
+        'Direct file upload requires Firebase Storage to be enabled in your Firebase Console. You can paste any HTTPS image URL or choose a built-in cover preset below.',
+      );
+    } finally {
       setUploadingImage(false);
-    };
-    reader.readAsDataURL(file);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }
   };
 
   // Pricing option helpers
@@ -491,43 +467,19 @@ export function AdminProjectsPage({
 
     setSaving(true);
     try {
-      const url = editingId
-        ? `/api/admin/projects/${encodeURIComponent(editingId)}`
-        : '/api/admin/projects';
-      const method = editingId ? 'PUT' : 'POST';
-
-      const response = await fetch(url, {
-        method,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(payload),
+      const updated = await saveProjectToFirestore(payload, {
+        editingId,
+        existingSyncedIds: syncedProjectIds,
+        currentProjects: projects,
+        categories,
       });
-
-      if (response.status === 401) {
-        onUnauthorized();
-        return;
-      }
-
-      const data = (await response.json().catch(() => ({}))) as {
-        projects?: ProjectItem[];
-        categories?: string[];
-        error?: string;
-      };
-
-      if (!response.ok || !data.projects) {
-        setError(data.error || 'Could not save project.');
-        return;
-      }
-
-      onProjectsChange(data.projects, data.categories);
+      onPortfolioSynced(updated);
       setFeedback(editingId ? 'Project updated.' : `Project published at /project/${cleanSlug}`);
       setFormOpen(false);
       setEditingId(null);
-      setForm(createEmptyForm(data.categories?.[0] || categories[0] || 'Finance'));
-    } catch {
-      setError('Connection error while saving project.');
+      setForm(createEmptyForm(updated.categories[0] || categories[0] || 'Finance'));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save project to Firebase.');
     } finally {
       setSaving(false);
     }
@@ -537,35 +489,15 @@ export function AdminProjectsPage({
     setError(null);
     setFeedback(null);
     try {
-      const response = await fetch(`/api/admin/projects/${encodeURIComponent(id)}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
-      if (response.status === 401) {
-        onUnauthorized();
-        return;
-      }
-
-      const data = (await response.json().catch(() => ({}))) as {
-        projects?: ProjectItem[];
-        categories?: string[];
-        error?: string;
-      };
-
-      if (!response.ok || !data.projects) {
-        setError(data.error || 'Could not delete project.');
-        return;
-      }
-
-      onProjectsChange(data.projects, data.categories);
+      const updated = await deleteProjectFromFirestore(id, categories);
+      onPortfolioSynced(updated);
       setConfirmDeleteId(null);
       if (editingId === id) {
         closeForm();
       }
       setFeedback('Project removed.');
     } catch {
-      setError('Connection error while deleting project.');
+      setError('Could not delete project from Firebase.');
     }
   };
 
@@ -593,14 +525,27 @@ export function AdminProjectsPage({
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={openCreateForm}
-              className="inline-flex items-center gap-2 rounded-md bg-white px-4 py-2.5 text-xs font-semibold text-[#0B0B0C] transition-colors hover:bg-[#E4E4E7] self-start sm:self-auto"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Add Project
-            </button>
+            <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+              {!seededDefaults && syncedProjectIds.length === 0 && (
+                <button
+                  type="button"
+                  onClick={handleSyncStarters}
+                  disabled={syncingStarters}
+                  className="inline-flex items-center gap-2 rounded-md border border-[#27272A] px-4 py-2.5 text-xs font-medium text-[#E4E4E7] transition-colors hover:border-white hover:text-white disabled:opacity-60"
+                >
+                  {syncingStarters ? 'Syncing…' : 'Sync Starter Projects'}
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={openCreateForm}
+                className="inline-flex items-center gap-2 rounded-md bg-white px-4 py-2.5 text-xs font-semibold text-[#0B0B0C] transition-colors hover:bg-[#E4E4E7]"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Add Project
+              </button>
+            </div>
           </div>
 
           {/* Categories Manager Strip */}
@@ -846,12 +791,14 @@ export function AdminProjectsPage({
                 </div>
               </div>
 
-              {/* Section 2: Cover Image Upload */}
-              <div className="rounded-md border border-[#222226] bg-[#0B0B0C] p-4">
+              {/* Section 2: Cover Image URL, Presets & Storage Upload */}
+              <div className="rounded-md border border-[#222226] bg-[#0B0B0C] p-4 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <p className="text-xs font-medium text-white">Cover Image</p>
-                    <p className="mt-0.5 text-xs text-[#71717A]">JPG, PNG, or WebP up to 4 MB</p>
+                    <p className="mt-0.5 text-xs text-[#71717A]">
+                      Paste an image URL, pick a preset, or upload (JPG, PNG, WebP up to 4 MB)
+                    </p>
                   </div>
 
                   <div className="flex items-center gap-2">
@@ -883,8 +830,40 @@ export function AdminProjectsPage({
                   </div>
                 </div>
 
+                <div>
+                  <label htmlFor="proj-image-url" className="sr-only">
+                    Cover image URL
+                  </label>
+                  <input
+                    id="proj-image-url"
+                    type="text"
+                    value={form.imageUrl}
+                    onChange={(e) => setForm((p) => ({ ...p, imageUrl: e.target.value }))}
+                    placeholder="https://example.com/cover.jpg or /src/assets/images/..."
+                    className="w-full rounded-md border border-[#27272A] bg-[#111113] px-3.5 py-2 text-xs font-mono text-white placeholder:text-[#52525B] focus:border-white focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-mono text-[#71717A]">Presets:</span>
+                  {COVER_IMAGE_PRESETS.map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => setForm((p) => ({ ...p, imageUrl: preset.url }))}
+                      className={`rounded border px-2.5 py-1 text-[11px] transition-colors ${
+                        form.imageUrl === preset.url
+                          ? 'border-white bg-white text-[#0B0B0C] font-medium'
+                          : 'border-[#27272A] text-[#A1A1AA] hover:border-white hover:text-white'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+
                 {form.imageUrl && (
-                  <div className="mt-4 flex items-center gap-4">
+                  <div className="flex items-center gap-4 pt-1">
                     <img
                       src={form.imageUrl}
                       alt="Uploaded project preview"

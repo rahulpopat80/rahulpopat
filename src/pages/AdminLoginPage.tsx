@@ -1,96 +1,60 @@
 import { useEffect, useState } from 'react';
-import { Lock } from 'lucide-react';
+import { signInWithPopup, type User } from 'firebase/auth';
+import { Lock, LogOut } from 'lucide-react';
 import type { PageRoute } from '../content/portfolioData';
+import { ADMIN_EMAIL, auth, googleProvider } from '../firebase';
 
 interface AdminLoginPageProps {
-  isAuthenticated: boolean;
-  onLoginSuccess: (token: string, username: string) => void;
+  authReady: boolean;
+  authUser: User | null;
+  isAdminAuthenticated: boolean;
+  onSignOut: () => void;
   onNavigate: (route: PageRoute) => void;
 }
 
 export function AdminLoginPage({
-  isAuthenticated,
-  onLoginSuccess,
+  authReady,
+  authUser,
+  isAdminAuthenticated,
+  onSignOut,
   onNavigate,
 }: AdminLoginPageProps) {
-  const [loadingStatus, setLoadingStatus] = useState(true);
-  const [configured, setConfigured] = useState(true);
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (isAuthenticated) {
+    if (authReady && isAdminAuthenticated) {
       onNavigate('/admin/inquiry');
-      return;
     }
-    let cancelled = false;
-    fetch('/api/admin/status')
-      .then((res) => res.json())
-      .then((data: { configured?: boolean }) => {
-        if (!cancelled) {
-          setConfigured(Boolean(data.configured));
-          setLoadingStatus(false);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setError('Unable to reach server. Please refresh.');
-          setLoadingStatus(false);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [isAuthenticated, onNavigate]);
+  }, [authReady, isAdminAuthenticated, onNavigate]);
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const handleGoogleSignIn = async () => {
     setError(null);
-
-    const trimmedUser = username.trim();
-    const trimmedPass = password.trim();
-
-    if (!trimmedUser || !trimmedPass) {
-      setError('Enter both username and password.');
-      return;
-    }
-
-    if (!configured && trimmedPass !== confirmPassword.trim()) {
-      setError('Passwords do not match.');
-      return;
-    }
-
     setSubmitting(true);
     try {
-      const endpoint = configured ? '/api/admin/login' : '/api/admin/setup';
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: trimmedUser, password: trimmedPass }),
-      });
-
-      const data = (await response.json().catch(() => ({}))) as {
-        token?: string;
-        username?: string;
-        error?: string;
-      };
-
-      if (!response.ok || !data.token || !data.username) {
-        setError(data.error || 'Authentication failed.');
-        setSubmitting(false);
-        return;
+      await signInWithPopup(auth, googleProvider);
+    } catch (err: unknown) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setError('Sign-in popup was closed. Please try again.');
+      } else if (code === 'auth/unauthorized-domain') {
+        setError(
+          'This domain is not yet authorized in Firebase Authentication. Add this domain under Firebase Console → Authentication → Settings → Authorized domains.',
+        );
+      } else if (code === 'auth/popup-blocked') {
+        setError('Sign-in popup was blocked by your browser. Please allow popups and try again.');
+      } else {
+        setError('Could not sign in with Google. Please try again.');
       }
-
-      onLoginSuccess(data.token, data.username);
-      onNavigate('/admin/inquiry');
-    } catch {
-      setError('Connection error. Please try again.');
+    } finally {
       setSubmitting(false);
     }
   };
+
+  const isUnauthorizedSignedIn = authReady && Boolean(authUser) && !isAdminAuthenticated;
 
   return (
     <section
@@ -105,72 +69,44 @@ export function AdminLoginPage({
             </div>
             <div>
               <h1 id="admin-login-heading" className="text-xl font-semibold text-white">
-                {configured ? 'Admin Sign In' : 'Admin Setup'}
+                Admin Sign In
               </h1>
               <p className="text-xs text-[#71717A] font-mono">rahulpopat.in</p>
             </div>
           </div>
 
-          {loadingStatus ? (
+          {!authReady ? (
             <p className="mt-8 text-sm text-[#71717A]">Checking access…</p>
-          ) : (
-            <form onSubmit={handleSubmit} className="mt-7 space-y-5" noValidate>
-              {!configured && (
-                <p className="rounded-md border border-[#27272A] bg-[#141416] px-3.5 py-2.5 text-xs leading-relaxed text-[#A1A1AA]">
-                  First-time setup: create your admin username and password to secure Inquiries and
-                  Projects.
+          ) : isUnauthorizedSignedIn ? (
+            <div className="mt-7 space-y-5">
+              <div
+                role="alert"
+                className="rounded-md border border-[#3F3F46] bg-[#18181B] px-4 py-3.5 text-xs leading-relaxed text-[#E4E4E7]"
+              >
+                <p className="font-semibold text-white">Access Restricted</p>
+                <p className="mt-1.5 text-[#A1A1AA]">
+                  Signed in as <span className="font-mono text-white">{authUser?.email}</span>.
+                  Only the authorized administrator account (
+                  <span className="font-mono text-white">{ADMIN_EMAIL}</span>) can manage
+                  inquiries and projects.
                 </p>
-              )}
-
-              <div>
-                <label htmlFor="admin-username" className="block text-xs font-medium text-[#A1A1AA]">
-                  Username
-                </label>
-                <input
-                  id="admin-username"
-                  type="text"
-                  autoComplete="username"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  className="mt-2 w-full rounded-md border border-[#27272A] bg-[#0B0B0C] px-3.5 py-2.5 text-sm text-white placeholder:text-[#52525B] focus:border-white focus:outline-none"
-                  placeholder="Enter username"
-                />
               </div>
 
-              <div>
-                <label htmlFor="admin-password" className="block text-xs font-medium text-[#A1A1AA]">
-                  Password
-                </label>
-                <input
-                  id="admin-password"
-                  type="password"
-                  autoComplete={configured ? 'current-password' : 'new-password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="mt-2 w-full rounded-md border border-[#27272A] bg-[#0B0B0C] px-3.5 py-2.5 text-sm text-white placeholder:text-[#52525B] focus:border-white focus:outline-none"
-                  placeholder="Enter password"
-                />
-              </div>
-
-              {!configured && (
-                <div>
-                  <label
-                    htmlFor="admin-confirm-password"
-                    className="block text-xs font-medium text-[#A1A1AA]"
-                  >
-                    Confirm Password
-                  </label>
-                  <input
-                    id="admin-confirm-password"
-                    type="password"
-                    autoComplete="new-password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="mt-2 w-full rounded-md border border-[#27272A] bg-[#0B0B0C] px-3.5 py-2.5 text-sm text-white placeholder:text-[#52525B] focus:border-white focus:outline-none"
-                    placeholder="Re-enter password"
-                  />
-                </div>
-              )}
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-md border border-[#27272A] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:border-white"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                Sign Out &amp; Switch Account
+              </button>
+            </div>
+          ) : (
+            <div className="mt-7 space-y-5">
+              <p className="text-sm leading-relaxed text-[#A1A1AA]">
+                Sign in with your authorized Google account to view inquiries and manage portfolio
+                projects.
+              </p>
 
               {error && (
                 <p role="alert" className="text-xs text-[#E4E4E7] border-l-2 border-white pl-3">
@@ -179,17 +115,32 @@ export function AdminLoginPage({
               )}
 
               <button
-                type="submit"
+                type="button"
+                onClick={handleGoogleSignIn}
                 disabled={submitting}
-                className="w-full rounded-md bg-white px-5 py-2.5 text-sm font-semibold text-[#0B0B0C] transition-colors hover:bg-[#E4E4E7] disabled:opacity-60"
+                className="inline-flex w-full items-center justify-center gap-2.5 rounded-md bg-white px-5 py-3 text-sm font-semibold text-[#0B0B0C] transition-colors hover:bg-[#E4E4E7] disabled:opacity-60"
               >
-                {submitting
-                  ? 'Verifying…'
-                  : configured
-                    ? 'Sign In'
-                    : 'Create Credentials & Sign In'}
+                <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    d="M21.35 11.1h-9.18v2.98h5.27c-.23 1.24-.92 2.29-1.97 2.99v2.48h3.18c1.86-1.71 2.94-4.23 2.94-7.24 0-.42-.04-.82-.11-1.21h-.13z"
+                  />
+                  <path
+                    fill="currentColor"
+                    d="M12.17 22c2.65 0 4.88-.88 6.51-2.38l-3.18-2.48c-.88.59-2 .94-3.33.94-2.56 0-4.73-1.73-5.51-4.05H3.38v2.55C5 19.79 8.33 22 12.17 22z"
+                  />
+                  <path
+                    fill="currentColor"
+                    d="M6.66 14.03a5.88 5.88 0 0 1 0-3.78V7.7H3.38a9.87 9.87 0 0 0 0 8.88l3.28-2.55z"
+                  />
+                  <path
+                    fill="currentColor"
+                    d="M12.17 5.92c1.44 0 2.74.5 3.76 1.47l2.82-2.82C17.04 2.98 14.81 2 12.17 2 8.33 2 5 4.21 3.38 7.7l3.28 2.55c.78-2.32 2.95-4.33 5.51-4.33z"
+                  />
+                </svg>
+                <span>{submitting ? 'Signing in…' : 'Sign in with Google'}</span>
               </button>
-            </form>
+            </div>
           )}
         </div>
       </div>

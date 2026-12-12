@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { AnimatePresence, motion } from 'motion/react';
 import { Footer } from './components/Footer';
 import { Navbar } from './components/Navbar';
@@ -8,6 +9,8 @@ import {
   type PageRoute,
   type ProjectItem,
 } from './content/portfolioData';
+import { auth, checkIsAdminUser } from './firebase';
+import { fetchPublicPortfolio, type PublicPortfolioData } from './services/portfolioFirestore';
 import { AboutPage } from './pages/AboutPage';
 import { AdminInquiryPage } from './pages/AdminInquiryPage';
 import { AdminLoginPage } from './pages/AdminLoginPage';
@@ -30,11 +33,14 @@ export default function App() {
   );
   const [projects, setProjects] = useState<ProjectItem[]>(DEFAULT_PROJECTS);
   const [categories, setCategories] = useState<string[]>([...DEFAULT_CATEGORIES]);
+  const [syncedProjectIds, setSyncedProjectIds] = useState<string[]>([]);
+  const [seededDefaults, setSeededDefaults] = useState(false);
   const [projectsLoaded, setProjectsLoaded] = useState(false);
 
-  // Hold admin Bearer token strictly in memory (never in localStorage or sessionStorage)
-  const [adminToken, setAdminToken] = useState<string | null>(null);
-  const [adminUsername, setAdminUsername] = useState<string | null>(null);
+  // Firebase Auth state & Admin verification gate
+  const [authReady, setAuthReady] = useState(false);
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(false);
 
   const navigate = useCallback((nextRoute: PageRoute) => {
     setRoute(nextRoute);
@@ -46,20 +52,43 @@ export default function App() {
     }
   }, []);
 
+  const applyPortfolioData = useCallback((data: PublicPortfolioData) => {
+    setProjects(data.projects);
+    setCategories(data.categories);
+    setSyncedProjectIds(data.syncedProjectIds);
+    setSeededDefaults(data.seededDefaults);
+  }, []);
+
+  // Subscribe to Firebase Auth state once
+  useEffect(() => {
+    let active = true;
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (!active) return;
+      setAuthUser(user);
+      if (user) {
+        const allowed = await checkIsAdminUser(user);
+        if (active) {
+          setIsAdminAuthenticated(allowed);
+          setAuthReady(true);
+        }
+      } else {
+        setIsAdminAuthenticated(false);
+        setAuthReady(true);
+      }
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
+  // One-time Firestore read for public projects & categories
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/projects')
-      .then((res) =>
-        res.ok && res.headers.get('content-type')?.includes('application/json') ? res.json() : null,
-      )
-      .then((data: { projects?: ProjectItem[]; categories?: string[] } | null) => {
-        if (!cancelled && data) {
-          if (Array.isArray(data.projects)) {
-            setProjects(data.projects);
-          }
-          if (Array.isArray(data.categories) && data.categories.length > 0) {
-            setCategories(data.categories);
-          }
+    fetchPublicPortfolio()
+      .then((data) => {
+        if (!cancelled) {
+          applyPortfolioData(data);
         }
       })
       .catch(() => {
@@ -71,7 +100,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [applyPortfolioData]);
 
   const projectSlug = getProjectSlugFromRoute(route);
   const activeProject = useMemo(
@@ -79,21 +108,22 @@ export default function App() {
     [projectSlug, projects],
   );
 
-  const isAuthenticated = Boolean(adminToken && adminUsername);
   const isMissingProject = Boolean(projectSlug && projectsLoaded && !activeProject);
+  const adminWaitingAuth = isAdminProtectedRoute(route) && !authReady;
 
-  const effectiveRoute: PageRoute =
-    isAdminProtectedRoute(route) && !isAuthenticated
+  const effectiveRoute: PageRoute = adminWaitingAuth
+    ? route
+    : isAdminProtectedRoute(route) && !isAdminAuthenticated
       ? '/404'
       : isMissingProject
         ? '/404'
-        : route === '/admin' && isAuthenticated
+        : route === '/admin' && isAdminAuthenticated
           ? '/admin/inquiry'
           : route;
 
   useEffect(() => {
-    document.title = getPageTitle(effectiveRoute, isAuthenticated, activeProject?.title);
-  }, [effectiveRoute, isAuthenticated, activeProject?.title]);
+    document.title = getPageTitle(effectiveRoute, isAdminAuthenticated, activeProject?.title);
+  }, [effectiveRoute, isAdminAuthenticated, activeProject?.title]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -103,42 +133,18 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  const handleLoginSuccess = useCallback((token: string, username: string) => {
-    setAdminToken(token);
-    setAdminUsername(username);
-  }, []);
-
   const handleSignOut = useCallback(async () => {
-    const currentToken = adminToken;
-    setAdminToken(null);
-    setAdminUsername(null);
-    if (currentToken) {
-      try {
-        await fetch('/api/admin/logout', {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${currentToken}` },
-        });
-      } catch {
-        // Session cleared client-side regardless
-      }
+    try {
+      await signOut(auth);
+    } catch {
+      // Clear local admin state regardless
     }
+    setIsAdminAuthenticated(false);
+    setAuthUser(null);
     navigate('/login/admin');
-  }, [adminToken, navigate]);
+  }, [navigate]);
 
-  const handleUnauthorized = useCallback(() => {
-    setAdminToken(null);
-    setAdminUsername(null);
-  }, []);
-
-  const handleProjectsChange = useCallback(
-    (nextProjects: ProjectItem[], nextCategories?: string[]) => {
-      setProjects(nextProjects);
-      if (nextCategories && nextCategories.length > 0) {
-        setCategories(nextCategories);
-      }
-    },
-    [],
-  );
+  const adminLabel = authUser?.displayName || authUser?.email || 'Admin';
 
   return (
     <div
@@ -157,52 +163,61 @@ export default function App() {
             transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
             className="flex-1 flex flex-col"
           >
-            {effectiveRoute === '/' && <HomePage onNavigate={navigate} />}
-            {effectiveRoute === '/about' && <AboutPage onNavigate={navigate} />}
-            {effectiveRoute === '/projects' && (
-              <ProjectsPage
-                projects={projects}
-                categories={categories}
-                onNavigate={navigate}
-              />
+            {adminWaitingAuth ? (
+              <section className="flex-1 flex items-center justify-center bg-[#0B0B0C] py-20">
+                <p className="text-sm text-[#71717A]">Verifying access…</p>
+              </section>
+            ) : (
+              <>
+                {effectiveRoute === '/' && <HomePage onNavigate={navigate} />}
+                {effectiveRoute === '/about' && <AboutPage onNavigate={navigate} />}
+                {effectiveRoute === '/projects' && (
+                  <ProjectsPage
+                    projects={projects}
+                    categories={categories}
+                    onNavigate={navigate}
+                  />
+                )}
+                {projectSlug && activeProject && effectiveRoute !== '/404' && (
+                  <ProjectDetailPage
+                    project={activeProject}
+                    allProjects={projects}
+                    onNavigate={navigate}
+                  />
+                )}
+                {effectiveRoute === '/contact' && <ContactPage />}
+                {effectiveRoute === '/login/admin' && (
+                  <AdminLoginPage
+                    authReady={authReady}
+                    authUser={authUser}
+                    isAdminAuthenticated={isAdminAuthenticated}
+                    onSignOut={handleSignOut}
+                    onNavigate={navigate}
+                  />
+                )}
+                {effectiveRoute === '/admin/inquiry' && isAdminAuthenticated && (
+                  <AdminInquiryPage
+                    username={adminLabel}
+                    onNavigate={navigate}
+                    onSignOut={handleSignOut}
+                  />
+                )}
+                {effectiveRoute === '/admin/projects' && isAdminAuthenticated && (
+                  <AdminProjectsPage
+                    username={adminLabel}
+                    projects={projects}
+                    categories={categories}
+                    syncedProjectIds={syncedProjectIds}
+                    seededDefaults={seededDefaults}
+                    onPortfolioSynced={applyPortfolioData}
+                    onCategoriesUpdated={setCategories}
+                    onNavigate={navigate}
+                    onSignOut={handleSignOut}
+                  />
+                )}
+                {effectiveRoute === '/404' && <NotFoundPage onNavigate={navigate} />}
+              </>
             )}
-            {projectSlug && activeProject && effectiveRoute !== '/404' && (
-              <ProjectDetailPage
-                project={activeProject}
-                allProjects={projects}
-                onNavigate={navigate}
-              />
-            )}
-            {effectiveRoute === '/contact' && <ContactPage />}
-            {effectiveRoute === '/login/admin' && (
-              <AdminLoginPage
-                isAuthenticated={isAuthenticated}
-                onLoginSuccess={handleLoginSuccess}
-                onNavigate={navigate}
-              />
-            )}
-            {effectiveRoute === '/admin/inquiry' && adminToken && adminUsername && (
-              <AdminInquiryPage
-                token={adminToken}
-                username={adminUsername}
-                onNavigate={navigate}
-                onSignOut={handleSignOut}
-                onUnauthorized={handleUnauthorized}
-              />
-            )}
-            {effectiveRoute === '/admin/projects' && adminToken && adminUsername && (
-              <AdminProjectsPage
-                token={adminToken}
-                username={adminUsername}
-                projects={projects}
-                categories={categories}
-                onProjectsChange={handleProjectsChange}
-                onNavigate={navigate}
-                onSignOut={handleSignOut}
-                onUnauthorized={handleUnauthorized}
-              />
-            )}
-            {effectiveRoute === '/404' && <NotFoundPage onNavigate={navigate} />}
           </motion.div>
         </AnimatePresence>
       </main>
