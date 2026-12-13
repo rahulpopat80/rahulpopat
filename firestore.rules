@@ -59,7 +59,11 @@ service cloud.firestore {
       return !(key in data) || (
         data[key] is string
         && data[key].size() <= maxLen
-        && (data[key] == '' || data[key].matches('^(https?://|/).*'))
+        && (
+          data[key] == ''
+          || data[key].matches('^(https?://|/).*')
+          || data[key].matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$')
+        )
       );
     }
 
@@ -68,6 +72,13 @@ service cloud.firestore {
         && val.size() >= 5
         && val.size() <= 160
         && val.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isValidPhone(val) {
+      return val is string
+        && val.size() >= 7
+        && val.size() <= 24
+        && val.matches('^[0-9+\\-()\\s]{7,24}$');
     }
 
     function isBoundedStringList(val, maxItems, maxItemLen) {
@@ -130,7 +141,7 @@ service cloud.firestore {
         && isBoundedStringList(data.tools, 15, 60)
         && isOptionalSafeWebUrl(data, 'liveUrl', 300)
         && isOptionalString(data, 'domainLabel', 120)
-        && isOptionalSafeAssetUrl(data, 'imageUrl', 500)
+        && isOptionalSafeAssetUrl(data, 'imageUrl', 350000)
         && isNonEmptyString(data.imageAlt, 1, 200)
         && data.visualScheme in ['photo', 'ledger-schematic', 'deposit-ladder', 'office-curriculum']
         && (!('supportsCalculatorPreview' in data) || data.supportsCalculatorPreview is bool)
@@ -142,9 +153,10 @@ service cloud.firestore {
 
     function isValidInquiryCore(data) {
       return data.keys().hasAll(['name', 'email', 'subject', 'message', 'read', 'createdAt'])
-        && data.keys().hasOnly(['name', 'email', 'subject', 'message', 'read', 'createdAt'])
+        && data.keys().hasOnly(['name', 'email', 'phone', 'subject', 'message', 'read', 'createdAt'])
         && isNonEmptyString(data.name, 2, 100)
         && isValidEmail(data.email)
+        && (!('phone' in data) || isValidPhone(data.phone))
         && isNonEmptyString(data.subject, 2, 160)
         && isNonEmptyString(data.message, 5, 2000)
         && data.read is bool
@@ -153,6 +165,8 @@ service cloud.firestore {
 
     function isValidInquiryCreate(data) {
       return isValidInquiryCore(data)
+        && 'phone' in data
+        && isValidPhone(data.phone)
         && data.read == false
         && data.createdAt == request.time;
     }
@@ -218,8 +232,10 @@ service cloud.firestore {
       allow get: if isVerifiedUser() && isValidId(inquiryId) && isAdmin();
       allow list: if isAdmin();
 
-      // Public contact form submission with strict validation & size caps
-      allow create: if isValidId(inquiryId) && isValidInquiryCreate(incoming());
+      // Public contact form submission with strict validation, phone check & anti-spam ID guard
+      allow create: if isValidId(inquiryId)
+        && inquiryId.matches('^inq-[0-9]+-[a-z0-9]+$')
+        && isValidInquiryCreate(incoming());
 
       allow update: if isVerifiedUser()
         && isValidId(inquiryId)

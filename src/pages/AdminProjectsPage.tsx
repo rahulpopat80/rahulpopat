@@ -21,11 +21,11 @@ import { formatIndianCurrency, slugifyProjectName } from '../utils/portfolioLogi
 import { AdminHeader } from '../components/AdminHeader';
 import { ProjectArtwork } from '../components/ProjectArtwork';
 import {
+  compressImageForFirestore,
   deleteProjectFromFirestore,
   savePortfolioCategories,
   saveProjectToFirestore,
   syncStarterProjectsToFirestore,
-  uploadProjectCoverImage,
   type PublicPortfolioData,
 } from '../services/portfolioFirestore';
 
@@ -338,12 +338,14 @@ export function AdminProjectsPage({
 
     setUploadingImage(true);
     try {
-      const url = await uploadProjectCoverImage(file);
-      setForm((prev) => ({ ...prev, imageUrl: url }));
-      setFeedback('Cover image uploaded.');
-    } catch {
+      const compressedDataUrl = await compressImageForFirestore(file);
+      setForm((prev) => ({ ...prev, imageUrl: compressedDataUrl }));
+      setFeedback('Image prepared — click Save Project to store it in Firestore.');
+    } catch (err) {
       setError(
-        'Direct file upload requires Firebase Storage to be enabled in your Firebase Console. You can paste any HTTPS image URL or choose a built-in cover preset below.',
+        err instanceof Error
+          ? err.message
+          : 'Could not process image. Please try another JPG, PNG, or WebP file.',
       );
     } finally {
       setUploadingImage(false);
@@ -470,6 +472,7 @@ export function AdminProjectsPage({
       const updated = await saveProjectToFirestore(payload, {
         editingId,
         existingSyncedIds: syncedProjectIds,
+        seededDefaults,
         currentProjects: projects,
         categories,
       });
@@ -489,7 +492,12 @@ export function AdminProjectsPage({
     setError(null);
     setFeedback(null);
     try {
-      const updated = await deleteProjectFromFirestore(id, categories);
+      const updated = await deleteProjectFromFirestore(id, {
+        currentProjects: projects,
+        existingSyncedIds: syncedProjectIds,
+        seededDefaults,
+        categories,
+      });
       onPortfolioSynced(updated);
       setConfirmDeleteId(null);
       if (editingId === id) {
@@ -795,9 +803,9 @@ export function AdminProjectsPage({
               <div className="rounded-md border border-[#222226] bg-[#0B0B0C] p-4 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <p className="text-xs font-medium text-white">Cover Image</p>
+                    <p className="text-xs font-medium text-white">Cover Image (Saved in Firestore)</p>
                     <p className="mt-0.5 text-xs text-[#71717A]">
-                      Paste an image URL, pick a preset, or upload (JPG, PNG, WebP up to 4 MB)
+                      Upload a photo (auto-optimized for Firestore), paste an image URL, or pick a preset
                     </p>
                   </div>
 
@@ -815,7 +823,7 @@ export function AdminProjectsPage({
                       className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#27272A] px-3 py-1.5 text-xs font-medium text-white hover:border-white transition-colors"
                     >
                       <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                      {uploadingImage ? 'Uploading…' : 'Upload Image'}
+                      {uploadingImage ? 'Optimizing…' : 'Upload Image'}
                     </label>
 
                     {form.imageUrl && (
@@ -837,9 +845,13 @@ export function AdminProjectsPage({
                   <input
                     id="proj-image-url"
                     type="text"
-                    value={form.imageUrl}
+                    value={form.imageUrl.startsWith('data:image/') ? '' : form.imageUrl}
                     onChange={(e) => setForm((p) => ({ ...p, imageUrl: e.target.value }))}
-                    placeholder="https://example.com/cover.jpg or /src/assets/images/..."
+                    placeholder={
+                      form.imageUrl.startsWith('data:image/')
+                        ? 'Uploaded photo ready to save in Firestore (or paste a URL to replace)'
+                        : 'https://example.com/cover.jpg or /src/assets/images/...'
+                    }
                     className="w-full rounded-md border border-[#27272A] bg-[#111113] px-3.5 py-2 text-xs font-mono text-white placeholder:text-[#52525B] focus:border-white focus:outline-none"
                   />
                 </div>
@@ -870,7 +882,9 @@ export function AdminProjectsPage({
                       className="h-20 w-32 rounded border border-[#222226] object-cover grayscale"
                     />
                     <span className="text-xs font-mono text-[#71717A] break-all">
-                      {form.imageUrl}
+                      {form.imageUrl.startsWith('data:image/')
+                        ? `Firestore optimized image (${Math.round(form.imageUrl.length / 1024)} KB)`
+                        : form.imageUrl}
                     </span>
                   </div>
                 )}

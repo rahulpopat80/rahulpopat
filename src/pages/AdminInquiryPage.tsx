@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Check, Mail, RefreshCw, Trash2 } from 'lucide-react';
+import { Check, Mail, Phone, RefreshCw, Trash2 } from 'lucide-react';
 import type { InquiryItem, PageRoute } from '../content/portfolioData';
 import { AdminHeader } from '../components/AdminHeader';
 import {
@@ -187,6 +187,18 @@ export function AdminInquiryPage({
                           <Mail className="h-3 w-3" aria-hidden="true" />
                           {item.email}
                         </a>
+                        {item.phone && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <a
+                              href={`tel:${item.phone.replace(/[^\d+]/g, '')}`}
+                              className="inline-flex items-center gap-1 font-mono hover:text-white transition-colors"
+                            >
+                              <Phone className="h-3 w-3" aria-hidden="true" />
+                              {item.phone}
+                            </a>
+                          </>
+                        )}
                         <span aria-hidden="true">·</span>
                         <span className="font-mono text-[#71717A] tabular-nums">
                           {formatTimestamp(item.createdAt)}

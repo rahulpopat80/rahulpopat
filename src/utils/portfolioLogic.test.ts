@@ -4,11 +4,14 @@ import { PROFILE, PROJECTS } from '../content/portfolioData.ts';
 import {
   calculateEmiPreview,
   calculateFdMaturity,
+  createVerificationChallenge,
+  evaluateInquiryRateLimit,
   filterProjects,
   formatIndianCurrency,
   hasValidationErrors,
   slugifyProjectName,
   validateContactForm,
+  verifyCaptchaAnswer,
 } from './portfolioLogic.ts';
 import {
   getPageTitle,
@@ -80,22 +83,43 @@ test('filterProjects filters by default and custom categories cleanly', () => {
   assert.ok(excel.every((p) => p.category === 'Excel & Office'));
 });
 
-test('validateContactForm enforces all required fields strictly', () => {
+test('validateContactForm enforces all required fields including phone strictly', () => {
   const invalid = validateContactForm({
     name: '',
     email: 'not-an-email',
+    phone: '12345',
     subject: 'A',
     message: 'Short',
   });
   assert.equal(hasValidationErrors(invalid), true);
+  assert.ok(invalid.phone);
 
   const valid = validateContactForm({
     name: 'Mahesh Shah',
     email: 'mahesh@example.com',
+    phone: '+91 98250 12345',
     subject: 'Banking inquiry',
     message: 'Hello Rahul sir, I would like to connect regarding finance.',
   });
   assert.equal(hasValidationErrors(valid), false);
+});
+
+test('captcha verification and sliding-window inquiry rate limiter block spam/DDoS bursts', () => {
+  const challenge = createVerificationChallenge();
+  assert.equal(verifyCaptchaAnswer(String(challenge.expectedAnswer), challenge.expectedAnswer), true);
+  assert.equal(verifyCaptchaAnswer(String(challenge.expectedAnswer + 1), challenge.expectedAnswer), false);
+  assert.equal(verifyCaptchaAnswer('abc', challenge.expectedAnswer), false);
+
+  const now = 1_700_000_000_000;
+  assert.equal(evaluateInquiryRateLimit([], now).allowed, true);
+  // 20s after last inquiry -> blocked by 60s cooldown
+  const cooldown = evaluateInquiryRateLimit([now - 20_000], now);
+  assert.equal(cooldown.allowed, false);
+  assert.equal(cooldown.waitSeconds, 40);
+  // 3 inquiries in last 10 minutes -> blocked by 15-min window cap
+  const capped = evaluateInquiryRateLimit([now - 600_000, now - 400_000, now - 120_000], now);
+  assert.equal(capped.allowed, false);
+  assert.ok(capped.waitSeconds > 0);
 });
 
 test('calculateEmiPreview, calculateFdMaturity, and formatIndianCurrency compute accurate INR figures', () => {

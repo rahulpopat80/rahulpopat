@@ -17,10 +17,19 @@ export interface InquiryItem {
   id: string;
   name: string;
   email: string;
+  phone?: string;
   subject: string;
   message: string;
   createdAt: string;
   read: boolean;
+}
+
+export interface SocialLinkItem {
+  id: 'email' | 'instagram' | 'youtube' | 'facebook' | 'github';
+  label: string;
+  handle: string;
+  href: string;
+  external: boolean;
 }
 
 export interface PricingOption {
@@ -105,6 +114,44 @@ export const PROFILE = {
   rankHonor: '3rd Rank in BBA, Gujarat',
   awardPresenter: 'Rajyapal Shri Acharya Devvrat',
 };
+
+export const SOCIAL_LINKS: readonly SocialLinkItem[] = [
+  {
+    id: 'email',
+    label: 'Email',
+    handle: 'rahuljcombank@gmail.com',
+    href: 'mailto:rahuljcombank@gmail.com',
+    external: false,
+  },
+  {
+    id: 'instagram',
+    label: 'Instagram',
+    handle: '@rahul_jnd',
+    href: 'https://www.instagram.com/rahul_jnd/',
+    external: true,
+  },
+  {
+    id: 'youtube',
+    label: 'YouTube',
+    handle: '@rahulpopat3347',
+    href: 'https://www.youtube.com/@rahulpopat3347',
+    external: true,
+  },
+  {
+    id: 'facebook',
+    label: 'Facebook',
+    handle: 'Rahul Popat · Junagadh',
+    href: 'https://www.facebook.com/search/top?q=Rahul%20Popat%20Junagadh',
+    external: true,
+  },
+  {
+    id: 'github',
+    label: 'GitHub',
+    handle: 'rahulpopat80',
+    href: 'https://github.com/rahulpopat80',
+    external: true,
+  },
+] as const;
 
 export const ABOUT_FACTS = [
   { label: 'Name', value: 'Rahul Jashavantrai Popat' },

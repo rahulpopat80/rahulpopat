@@ -3,6 +3,7 @@ import type { ProjectItem } from '../content/portfolioData';
 export interface ContactFormInput {
   name: string;
   email: string;
+  phone: string;
   subject: string;
   message: string;
 }
@@ -10,8 +11,21 @@ export interface ContactFormInput {
 export interface ContactFormErrors {
   name?: string;
   email?: string;
+  phone?: string;
   subject?: string;
   message?: string;
+  captcha?: string;
+}
+
+export interface VerificationChallenge {
+  question: string;
+  expectedAnswer: number;
+}
+
+export interface RateLimitResult {
+  allowed: boolean;
+  waitSeconds: number;
+  reason?: string;
 }
 
 export interface EmiPreviewResult {
@@ -58,6 +72,7 @@ export function validateContactForm(input: ContactFormInput): ContactFormErrors 
   const errors: ContactFormErrors = {};
   const trimmedName = input.name.trim();
   const trimmedEmail = input.email.trim();
+  const trimmedPhone = input.phone.trim();
   const trimmedSubject = input.subject.trim();
   const trimmedMessage = input.message.trim();
 
@@ -70,6 +85,12 @@ export function validateContactForm(input: ContactFormInput): ContactFormErrors 
     errors.email = 'Please enter a valid email address.';
   }
 
+  const phoneAllowedChars = /^[0-9+\-()\s]{7,24}$/;
+  const digitCount = trimmedPhone.replace(/\D/g, '').length;
+  if (!phoneAllowedChars.test(trimmedPhone) || digitCount < 10 || digitCount > 15) {
+    errors.phone = 'Please enter a valid phone number (10 to 15 digits).';
+  }
+
   if (trimmedSubject.length < 3) {
     errors.subject = 'Please include a brief subject for your inquiry.';
   }
@@ -79,6 +100,63 @@ export function validateContactForm(input: ContactFormInput): ContactFormErrors 
   }
 
   return errors;
+}
+
+export function createVerificationChallenge(): VerificationChallenge {
+  const useSubtraction = Math.random() < 0.4;
+  if (useSubtraction) {
+    const a = Math.floor(Math.random() * 14) + 12; // 12..25
+    const b = Math.floor(Math.random() * 9) + 2; // 2..10
+    return { question: `${a} - ${b} = ?`, expectedAnswer: a - b };
+  }
+  const a = Math.floor(Math.random() * 15) + 4; // 4..18
+  const b = Math.floor(Math.random() * 9) + 2; // 2..10
+  return { question: `${a} + ${b} = ?`, expectedAnswer: a + b };
+}
+
+export function verifyCaptchaAnswer(input: string, expectedAnswer: number): boolean {
+  const trimmed = input.trim();
+  if (!/^-?\d+$/.test(trimmed)) return false;
+  return Number(trimmed) === expectedAnswer;
+}
+
+export function evaluateInquiryRateLimit(
+  historyTimestamps: number[],
+  nowMs: number,
+): RateLimitResult {
+  const COOLDOWN_MS = 60 * 1000; // 60 seconds between inquiries
+  const WINDOW_MS = 15 * 60 * 1000; // 15-minute sliding window
+  const MAX_PER_WINDOW = 3;
+
+  const recent = historyTimestamps
+    .filter((ts) => Number.isFinite(ts) && ts <= nowMs && nowMs - ts < WINDOW_MS)
+    .sort((a, b) => a - b);
+
+  if (recent.length > 0) {
+    const lastTs = recent[recent.length - 1];
+    const elapsed = nowMs - lastTs;
+    if (elapsed < COOLDOWN_MS) {
+      const waitSeconds = Math.ceil((COOLDOWN_MS - elapsed) / 1000);
+      return {
+        allowed: false,
+        waitSeconds,
+        reason: `Please wait ${waitSeconds}s before sending another inquiry.`,
+      };
+    }
+  }
+
+  if (recent.length >= MAX_PER_WINDOW) {
+    const oldestInWindow = recent[0];
+    const waitSeconds = Math.max(1, Math.ceil((WINDOW_MS - (nowMs - oldestInWindow)) / 1000));
+    const waitMinutes = Math.ceil(waitSeconds / 60);
+    return {
+      allowed: false,
+      waitSeconds,
+      reason: `Submission limit reached. Please try again in about ${waitMinutes} minute${waitMinutes > 1 ? 's' : ''}.`,
+    };
+  }
+
+  return { allowed: true, waitSeconds: 0 };
 }
 
 export function hasValidationErrors(errors: ContactFormErrors): boolean {

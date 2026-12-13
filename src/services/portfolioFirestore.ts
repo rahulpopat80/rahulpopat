@@ -13,7 +13,6 @@ import {
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
-import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
 import {
   DEFAULT_CATEGORIES,
   PROJECTS as DEFAULT_PROJECTS,
@@ -25,7 +24,7 @@ import {
   type ProjectSectionType,
   type ProjectSpecRow,
 } from '../content/portfolioData';
-import { db, handleFirestoreError, OperationType, storage } from '../firebase';
+import { db, handleFirestoreError, OperationType } from '../firebase';
 import { slugifyProjectName, type ContactFormInput } from '../utils/portfolioLogic';
 
 const ALLOWED_SECTION_TYPES: readonly ProjectSectionType[] = [
@@ -43,6 +42,8 @@ const ALLOWED_VISUAL_SCHEMES = [
   'deposit-ladder',
   'office-curriculum',
 ] as const;
+
+export const MAX_FIRESTORE_IMAGE_URL_CHARS = 350000;
 
 function sanitizeId(raw: string, prefix: string): string {
   const cleaned = raw.replace(/[^a-zA-Z0-9_-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
@@ -63,7 +64,11 @@ function isSafeWebUrl(url: string): boolean {
 
 function isSafeAssetUrl(url: string): boolean {
   if (!url) return true;
-  return /^(https?:\/\/|\/).+/.test(url);
+  if (url.length > MAX_FIRESTORE_IMAGE_URL_CHARS) return false;
+  return (
+    /^(https?:\/\/|\/).+/.test(url) ||
+    /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(url)
+  );
 }
 
 function sanitizePricing(pricing?: ProjectPricing): ProjectPricing {
@@ -175,7 +180,7 @@ function buildSanitizedProjectPayload(
 
   const liveUrl = clampString(project.liveUrl, 300);
   const domainLabel = clampString(project.domainLabel, 120);
-  const imageUrl = clampString(project.imageUrl, 500);
+  const imageUrl = clampString(project.imageUrl, MAX_FIRESTORE_IMAGE_URL_CHARS);
 
   const visualScheme = ALLOWED_VISUAL_SCHEMES.includes(project.visualScheme)
     ? project.visualScheme
@@ -291,7 +296,6 @@ export async function fetchPublicPortfolio(): Promise<PublicPortfolioData> {
       code === 'permission-denied' ||
       message.includes('Missing or insufficient permissions')
     ) {
-      // Gracefully serve bundled portfolio until Firestore rules are published in Firebase Console
       return {
         projects: [...DEFAULT_PROJECTS],
         categories: [...DEFAULT_CATEGORIES],
@@ -322,6 +326,7 @@ export async function submitContactInquiry(input: ContactFormInput): Promise<voi
   const payload = {
     name: clampString(input.name, 100),
     email: clampString(input.email, 160),
+    phone: clampString(input.phone, 24),
     subject: clampString(input.subject, 160),
     message: clampString(input.message, 2000),
     read: false,
@@ -346,6 +351,7 @@ export async function fetchAdminInquiries(): Promise<InquiryItem[]> {
         id: docSnap.id,
         name: typeof data.name === 'string' ? data.name : '',
         email: typeof data.email === 'string' ? data.email : '',
+        phone: typeof data.phone === 'string' ? data.phone : '',
         subject: typeof data.subject === 'string' ? data.subject : '',
         message: typeof data.message === 'string' ? data.message : '',
         read: Boolean(data.read),
@@ -441,6 +447,7 @@ export async function saveProjectToFirestore(
   options: {
     editingId: string | null;
     existingSyncedIds: string[];
+    seededDefaults: boolean;
     currentProjects: ProjectItem[];
     categories: string[];
   },
@@ -484,29 +491,57 @@ export async function saveProjectToFirestore(
   const docRef = doc(db, 'projects', cleanProject.id);
   const existsInDb = options.existingSyncedIds.includes(cleanProject.id);
 
+  // Preserve any unsynced starter projects in Firestore before flipping seededDefaults -> true
+  const unsyncedOthers = !options.seededDefaults
+    ? options.currentProjects.filter(
+        (p) => p.id !== cleanProject.id && !options.existingSyncedIds.includes(p.id),
+      )
+    : [];
+
+  const hasCategory = options.categories.some(
+    (c) => c.toLowerCase() === cleanProject.category.toLowerCase(),
+  );
+  const nextCategories = Array.from(
+    new Set(
+      (hasCategory ? options.categories : [...options.categories, cleanProject.category])
+        .map((c) => clampString(c, 50))
+        .filter((c) => c.length >= 2),
+    ),
+  ).slice(0, 25);
+
   try {
+    const batch = writeBatch(db);
+
+    for (const starter of unsyncedOthers) {
+      const cleanStarter = buildSanitizedProjectPayload(starter);
+      batch.set(doc(db, 'projects', cleanStarter.id), {
+        ...cleanStarter,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
     if (existsInDb) {
       const { id: _ignoreId, ...updatableFields } = cleanProject;
-      await updateDoc(docRef, {
+      batch.update(docRef, {
         ...updatableFields,
         updatedAt: serverTimestamp(),
       });
     } else {
-      await setDoc(docRef, {
+      batch.set(docRef, {
         ...cleanProject,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
     }
 
-    // Ensure project category exists in /settings/portfolio
-    const hasCategory = options.categories.some(
-      (c) => c.toLowerCase() === cleanProject.category.toLowerCase(),
-    );
-    const nextCategories = hasCategory
-      ? options.categories
-      : [...options.categories, cleanProject.category];
-    await savePortfolioCategories(nextCategories, true);
+    batch.set(doc(db, 'settings', 'portfolio'), {
+      categories: nextCategories.length > 0 ? nextCategories : [...DEFAULT_CATEGORIES],
+      seededDefaults: true,
+      updatedAt: serverTimestamp(),
+    });
+
+    await batch.commit();
   } catch (error) {
     handleFirestoreError(
       error,
@@ -520,21 +555,101 @@ export async function saveProjectToFirestore(
 
 export async function deleteProjectFromFirestore(
   id: string,
-  categories: string[],
+  options: {
+    currentProjects: ProjectItem[];
+    existingSyncedIds: string[];
+    seededDefaults: boolean;
+    categories: string[];
+  },
 ): Promise<PublicPortfolioData> {
+  const remaining = options.currentProjects.filter((p) => p.id !== id);
+  const unsyncedRemaining = !options.seededDefaults
+    ? remaining.filter((p) => !options.existingSyncedIds.includes(p.id))
+    : [];
+  const existsInDb = options.existingSyncedIds.includes(id);
+
+  const safeCategories = Array.from(
+    new Set(
+      options.categories
+        .map((c) => clampString(c, 50))
+        .filter((c) => c.length >= 2),
+    ),
+  ).slice(0, 25);
+
   try {
-    await deleteDoc(doc(db, 'projects', id));
-    await savePortfolioCategories(categories, true);
+    const batch = writeBatch(db);
+
+    // Materialize all OTHER starter projects into Firestore so deleting 1 never wipes the rest
+    for (const item of unsyncedRemaining) {
+      const clean = buildSanitizedProjectPayload(item);
+      batch.set(doc(db, 'projects', clean.id), {
+        ...clean,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    if (existsInDb) {
+      batch.delete(doc(db, 'projects', id));
+    }
+
+    batch.set(doc(db, 'settings', 'portfolio'), {
+      categories: safeCategories.length > 0 ? safeCategories : [...DEFAULT_CATEGORIES],
+      seededDefaults: true,
+      updatedAt: serverTimestamp(),
+    });
+
+    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `projects/${id}`);
   }
   return fetchPublicPortfolio();
 }
 
-export async function uploadProjectCoverImage(file: File): Promise<string> {
-  const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
-  const safeName = `projects/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  const fileRef = storageRef(storage, safeName);
-  await uploadBytes(fileRef, file, { contentType: file.type });
-  return getDownloadURL(fileRef);
+/**
+ * Compresses an uploaded cover image into a compact Data URL (<= 300 KB)
+ * so it stores cleanly inside Firestore without requiring Firebase Storage.
+ */
+export async function compressImageForFirestore(file: File): Promise<string> {
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error('Could not decode image file.'));
+      image.src = objectUrl;
+    });
+
+    const attempts: Array<{ maxDim: number; quality: number }> = [
+      { maxDim: 960, quality: 0.78 },
+      { maxDim: 840, quality: 0.68 },
+      { maxDim: 720, quality: 0.6 },
+      { maxDim: 600, quality: 0.52 },
+    ];
+
+    for (const attempt of attempts) {
+      const scale = Math.min(1, attempt.maxDim / Math.max(img.width, img.height));
+      const width = Math.max(1, Math.round(img.width * scale));
+      const height = Math.max(1, Math.round(img.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        throw new Error('Browser canvas unavailable.');
+      }
+      ctx.fillStyle = '#0B0B0C';
+      ctx.fillRect(0, 0, width, height);
+      ctx.drawImage(img, 0, 0, width, height);
+
+      const dataUrl = canvas.toDataURL('image/jpeg', attempt.quality);
+      if (dataUrl.length <= 320000) {
+        return dataUrl;
+      }
+    }
+
+    throw new Error('Image is too large even after compression. Please try a smaller photo.');
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
 }
