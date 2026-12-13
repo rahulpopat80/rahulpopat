@@ -1,15 +1,39 @@
 import { initializeApp } from 'firebase/app';
+import { getAnalytics, isSupported, type Analytics } from 'firebase/analytics';
 import { GoogleAuthProvider, getAuth, type User } from 'firebase/auth';
 import { doc, getDoc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
-import firebaseConfig from '../firebase-applet-config.json';
 
 export const ADMIN_EMAIL = 'rahuljcombank@gmail.com';
+export const FIRESTORE_DATABASE_ID = 'rahul-popat';
 
-const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+const firebaseConfig = {
+  apiKey: 'AIzaSyBt3rudigw7zRe6mV0uCNzORUK1UZ_vaGA',
+  authDomain: 'rahul-popat.firebaseapp.com',
+  projectId: 'rahul-popat',
+  storageBucket: 'rahul-popat.firebasestorage.app',
+  messagingSenderId: '596597329920',
+  appId: '1:596597329920:web:d7e3aa3af7c6f2051148e5',
+  measurementId: 'G-Q84HZN6NCL',
+};
+
+export const app = initializeApp(firebaseConfig);
+export const db = getFirestore(app, FIRESTORE_DATABASE_ID);
 export const auth = getAuth(app);
 export const storage = getStorage(app);
+
+export let analytics: Analytics | null = null;
+if (typeof window !== 'undefined') {
+  void isSupported()
+    .then((supported) => {
+      if (supported) {
+        analytics = getAnalytics(app);
+      }
+    })
+    .catch(() => {
+      // Analytics unavailable in this environment
+    });
+}
 
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });

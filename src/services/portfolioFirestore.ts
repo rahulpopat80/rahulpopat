@@ -282,6 +282,23 @@ export async function fetchPublicPortfolio(): Promise<PublicPortfolioData> {
       seededDefaults = Boolean(settingsData.seededDefaults);
     }
   } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code)
+        : '';
+    if (
+      code === 'permission-denied' ||
+      message.includes('Missing or insufficient permissions')
+    ) {
+      // Gracefully serve bundled portfolio until Firestore rules are published in Firebase Console
+      return {
+        projects: [...DEFAULT_PROJECTS],
+        categories: [...DEFAULT_CATEGORIES],
+        syncedProjectIds: [],
+        seededDefaults: false,
+      };
+    }
     handleFirestoreError(error, OperationType.LIST, 'projects');
   }
 
