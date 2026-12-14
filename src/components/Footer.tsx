@@ -96,7 +96,7 @@ export function Footer({ onNavigate }: FooterProps) {
 
   return (
     <footer className="border-t border-[#222226] bg-[#0B0B0C] pt-10 pb-8">
-      <div className="mx-auto max-w-[1200px] px-6 lg:px-8 space-y-8">
+      <div className="mx-auto max-w-[1520px] px-6 sm:px-8 lg:px-12 xl:px-16 space-y-8">
         {/* Classic Monochrome Social Banner Container */}
         <div className="rounded-2xl border border-[#222226] bg-[#101012] px-5 py-5 sm:px-7 sm:py-5">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">

@@ -37,10 +37,22 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Mobile-only gentle bottom fade on the shirt hem; desktop sits flush with the hero bottom edge */
+/* Mobile-only gentle bottom fade on the shirt hem */
 .portrait-bottom-fade {
   -webkit-mask-image: linear-gradient(to bottom, #000000 84%, transparent 100%);
   mask-image: linear-gradient(to bottom, #000000 84%, transparent 100%);
+}
+
+/* Desktop seamless edge melt so the portrait sits inside the PC grid with zero visible frame edge */
+.portrait-desktop-melt {
+  -webkit-mask-image:
+    linear-gradient(to right, #000000 0%, #000000 91%, transparent 100%),
+    linear-gradient(to bottom, #000000 0%, #000000 90%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, #000000 0%, #000000 91%, transparent 100%),
+    linear-gradient(to bottom, #000000 0%, #000000 90%, transparent 100%);
+  mask-composite: intersect;
 }
 
 /* Smooth opacity-only colour transition — zero zoom or movement */

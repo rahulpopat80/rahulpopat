@@ -63,6 +63,6 @@ export function getPageTitle(
       return '404 — Balance Sheet Mismatch · rahulpopat.in';
     case '/':
     default:
-      return 'Rahul Popat — rahulpopat.in';
+      return 'Rahul Popat — Senior Officer, JCOM Bank | rahulpopat.in';
   }
 }

@@ -76,7 +76,7 @@ test('filterProjects filters by default and custom categories cleanly', () => {
   const finance = filterProjects(PROJECTS, 'Finance');
   assert.ok(finance.length >= 1);
   assert.ok(finance.every((p) => p.category === 'Finance'));
-  assert.ok(finance.some((p) => p.liveUrl === 'https://finance.rahulpopat.in'));
+  assert.ok(finance.some((p) => p.liveUrl === 'https://finance.rahulpopat.in/'));
 
   const excel = filterProjects(PROJECTS, 'Excel & Office');
   assert.ok(excel.length >= 1);

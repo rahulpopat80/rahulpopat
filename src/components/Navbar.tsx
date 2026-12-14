@@ -34,7 +34,7 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
 
   return (
     <header className="sticky top-0 z-40 border-b border-[#222226] bg-[#0B0B0C]">
-      <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-8 px-6 lg:px-8">
+      <div className="mx-auto flex h-16 max-w-[1520px] items-center justify-between gap-8 px-6 sm:px-8 lg:px-12 xl:px-16">
         {/* Zone 1: Single wordmark */}
         <a
           href="/"
@@ -84,7 +84,7 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
             rel="noopener noreferrer"
             className="hidden md:inline-flex items-center gap-1.5 rounded-md bg-white px-3.5 py-2 text-xs font-semibold text-[#0B0B0C] transition-colors duration-200 hover:bg-[#E4E4E7] whitespace-nowrap shrink-0"
           >
-            <span>{PROFILE.financeDomain}</span>
+            <span>{PROFILE.financeTitle}</span>
             <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
           </a>
 
@@ -183,7 +183,7 @@ export function Navbar({ currentRoute, onNavigate }: NavbarProps) {
                   rel="noopener noreferrer"
                   className="inline-flex w-full items-center justify-center gap-1.5 rounded-md bg-white px-4 py-3 text-sm font-semibold text-[#0B0B0C] hover:bg-[#E4E4E7] transition-colors"
                 >
-                  <span>{PROFILE.financeDomain}</span>
+                  <span>{PROFILE.financeTitle}</span>
                   <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
                 </a>
               </motion.div>

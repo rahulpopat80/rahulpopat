@@ -14,45 +14,11 @@ export function HomePage({ onNavigate }: HomePageProps) {
       aria-label="Introduction"
       className="relative flex flex-1 items-center bg-[#0B0B0C] overflow-hidden"
     >
-      {/* Desktop flush-right portrait: blends directly onto #0B0B0C via mix-blend-lighten (no stacking-context z-index barrier) */}
-      <div className="hidden lg:flex pointer-events-none absolute inset-y-0 right-0 items-end justify-end">
-        <button
-          type="button"
-          onClick={() => setShowColor((prev) => !prev)}
-          aria-pressed={showColor}
-          aria-label="Toggle portrait colour"
-          data-testid="portrait-toggle"
-          data-color-mode={showColor ? 'color' : 'bw'}
-          className="pointer-events-auto relative block h-full w-auto cursor-pointer appearance-none border-0 bg-transparent p-0 shadow-none outline-none focus:outline-none focus-visible:outline-none select-none mix-blend-lighten"
-        >
-          <div className="relative h-full flex items-end">
-            <img
-              src={PORTRAIT_SRC}
-              alt="Side profile portrait of Rahul Popat"
-              referrerPolicy="no-referrer"
-              draggable={false}
-              className="block h-[94%] max-h-[820px] w-auto object-contain object-right-bottom grayscale"
-            />
-
-            <img
-              src={PORTRAIT_SRC}
-              alt=""
-              aria-hidden="true"
-              referrerPolicy="no-referrer"
-              draggable={false}
-              className={`portrait-color-transition pointer-events-none absolute bottom-0 right-0 block h-[94%] max-h-[820px] w-auto object-contain object-right-bottom ${
-                showColor ? 'opacity-100' : 'opacity-0'
-              }`}
-            />
-          </div>
-        </button>
-      </div>
-
-      {/* No z-index on outer container so mobile portrait mix-blend-lighten blends directly against section bg-[#0B0B0C] */}
-      <div className="pointer-events-none relative mx-auto w-full max-w-[1200px] px-6 lg:px-8 pt-2 pb-8 sm:py-10 lg:py-0">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-8 items-center">
+      {/* No z-index on outer container so portrait mix-blend-lighten blends directly against section bg-[#0B0B0C] */}
+      <div className="relative mx-auto w-full max-w-[1520px] px-6 sm:px-8 lg:px-12 xl:px-16 pt-2 pb-8 sm:py-10 lg:py-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-8 lg:gap-10 xl:gap-12 items-center">
           {/* Mobile flush-right portrait: zero black bg box, zero border, nothing cut */}
-          <div className="pointer-events-auto lg:hidden flex justify-end -mr-6">
+          <div className="lg:hidden flex justify-end -mr-6">
             <button
               type="button"
               onClick={() => setShowColor((prev) => !prev)}
@@ -84,20 +50,20 @@ export function HomePage({ onNavigate }: HomePageProps) {
             </button>
           </div>
 
-          {/* Text column: isolated z-10 only on text column so it sits crisply above desktop portrait */}
-          <div className="pointer-events-auto relative z-10 lg:col-span-7 text-left">
-            <h1 className="font-[family-name:var(--font-display)] text-[3.1rem] sm:text-6xl lg:text-[5rem] font-medium tracking-[-0.015em] leading-[1.02] text-white">
+          {/* Text column: aligned cleanly to the site grid left rail */}
+          <div className="relative z-10 lg:col-span-7 text-left">
+            <h1 className="font-[family-name:var(--font-display)] text-[3.1rem] sm:text-6xl lg:text-[5.25rem] xl:text-[6rem] font-medium tracking-[-0.015em] leading-[1.02] text-white">
               {PROFILE.shortName}
             </h1>
 
-            <p className="mt-3 sm:mt-4 text-base sm:text-xl font-medium text-[#E4E4E7]">
+            <p className="mt-3 sm:mt-4 text-base sm:text-xl lg:text-2xl font-medium text-[#E4E4E7]">
               {PROFILE.role}, {PROFILE.bankShort}
             </p>
-            <p className="mt-1 text-xs sm:text-base text-[#A1A1AA]">
+            <p className="mt-1 text-xs sm:text-base lg:text-lg text-[#A1A1AA]">
               {PROFILE.bankFull}
             </p>
 
-            <p className="mt-5 sm:mt-7 text-xs sm:text-sm text-[#A1A1AA] flex flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-[#222226] pt-4 sm:pt-5 max-w-lg">
+            <p className="mt-5 sm:mt-7 text-xs sm:text-sm lg:text-[15px] text-[#A1A1AA] flex flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-[#222226] pt-4 sm:pt-5 max-w-xl">
               <span>{PROFILE.degree}</span>
               <span aria-hidden="true" className="text-[#52525B]">·</span>
               <span className="text-[#E4E4E7]">{PROFILE.rankHonor}</span>
@@ -123,6 +89,39 @@ export function HomePage({ onNavigate }: HomePageProps) {
                 About
               </button>
             </div>
+          </div>
+
+          {/* Desktop portrait inside the balanced PC grid: naturally paired with text, seamless edge melt, no bg/border */}
+          <div className="hidden lg:flex lg:col-span-5 items-end justify-end self-end">
+            <button
+              type="button"
+              onClick={() => setShowColor((prev) => !prev)}
+              aria-pressed={showColor}
+              aria-label="Toggle portrait colour"
+              data-testid="portrait-toggle"
+              data-color-mode={showColor ? 'color' : 'bw'}
+              className="relative block cursor-pointer appearance-none border-0 bg-transparent p-0 shadow-none outline-none focus:outline-none focus-visible:outline-none select-none mix-blend-lighten"
+            >
+              <div className="portrait-desktop-melt relative flex items-end justify-end">
+                <img
+                  src={PORTRAIT_SRC}
+                  alt="Side profile portrait of Rahul Popat"
+                  referrerPolicy="no-referrer"
+                  draggable={false}
+                  className="block h-[500px] xl:h-[580px] max-h-[72vh] w-auto object-contain object-right-bottom grayscale"
+                />
+                <img
+                  src={PORTRAIT_SRC}
+                  alt=""
+                  aria-hidden="true"
+                  referrerPolicy="no-referrer"
+                  draggable={false}
+                  className={`portrait-color-transition pointer-events-none absolute inset-0 block h-full w-full object-contain object-right-bottom ${
+                    showColor ? 'opacity-100' : 'opacity-0'
+                  }`}
+                />
+              </div>
+            </button>
           </div>
         </div>
       </div>

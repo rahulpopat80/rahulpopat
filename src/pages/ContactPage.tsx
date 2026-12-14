@@ -196,7 +196,7 @@ export function ContactPage() {
 
   return (
     <section aria-labelledby="contact-page-heading" className="flex-1 bg-[#0B0B0C] py-12 lg:py-20">
-      <div className="mx-auto max-w-[1200px] px-6 lg:px-8">
+      <div className="mx-auto max-w-[1520px] px-6 sm:px-8 lg:px-12 xl:px-16">
         <h1
           id="contact-page-heading"
           className="text-3xl sm:text-5xl font-semibold tracking-tight text-white"

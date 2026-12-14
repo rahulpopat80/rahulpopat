@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
-import type { PageRoute, ProjectItem } from '../content/portfolioData';
+import { PROFILE, type PageRoute, type ProjectItem } from '../content/portfolioData';
 import { filterProjects, formatIndianCurrency } from '../utils/portfolioLogic';
 import { ProjectArtwork } from '../components/ProjectArtwork';
 
@@ -42,7 +42,7 @@ export function ProjectsPage({ projects, categories, onNavigate }: ProjectsPageP
       aria-labelledby="projects-page-heading"
       className="flex-1 bg-[#0B0B0C] py-12 lg:py-20"
     >
-      <div className="mx-auto max-w-[1200px] px-6 lg:px-8">
+      <div className="mx-auto max-w-[1520px] px-6 sm:px-8 lg:px-12 xl:px-16">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-8 border-b border-[#222226]">
           <div>
             <h1
@@ -51,12 +51,21 @@ export function ProjectsPage({ projects, categories, onNavigate }: ProjectsPageP
             >
               Projects
             </h1>
-            <p
-              className="mt-2 text-sm text-[#71717A] tabular-nums"
-              data-testid="project-count-label"
-            >
-              {visibleProjects.length} of {projects.length}
-            </p>
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[#71717A]">
+              <p className="tabular-nums" data-testid="project-count-label">
+                {visibleProjects.length} of {projects.length}
+              </p>
+              <span aria-hidden="true" className="text-[#3F3F46]">·</span>
+              <a
+                href={PROFILE.financeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[#D4D4D8] hover:text-white underline underline-offset-4 decoration-[#3F3F46] hover:decoration-white transition-colors"
+              >
+                <span>{PROFILE.financeTitle}</span>
+                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </a>
+            </div>
           </div>
 
           <div
