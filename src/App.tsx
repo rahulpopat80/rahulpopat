@@ -21,11 +21,11 @@ import { NotFoundPage } from './pages/NotFoundPage';
 import { ProjectDetailPage } from './pages/ProjectDetailPage';
 import { ProjectsPage } from './pages/ProjectsPage';
 import {
-  getPageTitle,
   getProjectSlugFromRoute,
   isAdminProtectedRoute,
   normalizeRoute,
 } from './utils/router';
+import { applyRouteSeoMetadata, getRouteSeoMetadata } from './utils/seo';
 
 export default function App() {
   const [route, setRoute] = useState<PageRoute>(() =>
@@ -122,8 +122,10 @@ export default function App() {
           : route;
 
   useEffect(() => {
-    document.title = getPageTitle(effectiveRoute, isAdminAuthenticated, activeProject?.title);
-  }, [effectiveRoute, isAdminAuthenticated, activeProject?.title]);
+    applyRouteSeoMetadata(
+      getRouteSeoMetadata(effectiveRoute, isAdminAuthenticated, activeProject),
+    );
+  }, [effectiveRoute, isAdminAuthenticated, activeProject]);
 
   useEffect(() => {
     const onPopState = () => {

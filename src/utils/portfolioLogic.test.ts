@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { PROFILE, PROJECTS } from '../content/portfolioData.ts';
+import { getRouteSeoMetadata } from './seo.ts';
 import {
   calculateEmiPreview,
   calculateFdMaturity,
@@ -165,4 +168,34 @@ test('server store URL validator and upload path resolver block unsafe schemes a
   assert.equal(resolveSafeUploadPath('../store.json'), null);
   assert.equal(resolveSafeUploadPath('malicious.svg'), null);
   assert.ok(resolveSafeUploadPath('123e4567-e89b-12d3-a456-426614174000.png'));
+});
+
+test('SEO metadata sets per-route canonicals, blocks admin/404 indexing, and sitemap excludes admin routes', () => {
+  const home = getRouteSeoMetadata('/');
+  assert.equal(home.canonicalUrl, 'https://rahulpopat.in/');
+  assert.equal(home.robots, 'index,follow');
+
+  const about = getRouteSeoMetadata('/about');
+  assert.equal(about.canonicalUrl, 'https://rahulpopat.in/about');
+  assert.equal(about.robots, 'index,follow');
+  assert.match(about.title, /Rahul Jashavantrai Popat/);
+
+  const projectSeo = getRouteSeoMetadata('/project/rahul-popat-finance', false, PROJECTS[0]);
+  assert.equal(projectSeo.canonicalUrl, 'https://rahulpopat.in/project/rahul-popat-finance');
+  assert.equal(projectSeo.robots, 'index,follow');
+
+  assert.equal(getRouteSeoMetadata('/admin/inquiry', true).robots, 'noindex,nofollow');
+  assert.equal(getRouteSeoMetadata('/login/admin').robots, 'noindex,nofollow');
+  assert.equal(getRouteSeoMetadata('/404').robots, 'noindex,nofollow');
+
+  const sitemap = fs.readFileSync(path.resolve('public/sitemap.xml'), 'utf8');
+  assert.match(sitemap, /https:\/\/rahulpopat\.in\//);
+  assert.match(sitemap, /https:\/\/rahulpopat\.in\/about/);
+  assert.match(sitemap, /https:\/\/rahulpopat\.in\/projects/);
+  assert.match(sitemap, /https:\/\/rahulpopat\.in\/contact/);
+  assert.doesNotMatch(sitemap, /\/admin|\/login/);
+
+  const robots = fs.readFileSync(path.resolve('public/robots.txt'), 'utf8');
+  assert.match(robots, /Disallow:\s*\/admin/);
+  assert.match(robots, /Sitemap:\s*https:\/\/rahulpopat\.in\/sitemap\.xml/);
 });
